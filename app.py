@@ -7,49 +7,136 @@ import re
 import secrets
 import time
 import traceback
-from collections import defaultdict
-from urllib.parse import urlencode
+from collections import OrderedDict, defaultdict
+from contextlib import asynccontextmanager
+from urllib.parse import urlencode, urlparse
 
-import requests
+import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 # ==============================================================================
-# CONFIGURATION (Set these in Render / Cloud Environment Variables)
+# CONFIGURATION (Set in Render / Cloud Environment Variables)
 # ==============================================================================
 LINKEDIN_CLIENT_ID = os.getenv("LINKEDIN_CLIENT_ID", "").strip()
 LINKEDIN_CLIENT_SECRET = os.getenv("LINKEDIN_CLIENT_SECRET", "").strip()
 APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip() or secrets.token_hex(32)
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_API_KEYS = [k.strip() for k in GEMINI_API_KEY.split(",") if k.strip()]
-GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
 LINKEDIN_VERSION = os.getenv("LINKEDIN_VERSION", "202611").strip()
-AI_RATE_LIMIT_PER_HOUR = int(os.getenv("AI_RATE_LIMIT_PER_HOUR", "30"))
 
-# Auto-rotates across models whenever one hits its daily free-tier 429 quota
+# --- Multi-Provider Free AI Keys (Add as many as you want; app auto-routes!) ---
+# 1. Cloudflare Workers AI (Primary workhorse: 10K neurons/day, 300 RPM, zero data training)
+CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+
+# 2. Groq (Ultra-fast flagship reasoning: 200K TPD per model, supports comma-separated keys)
+GROQ_API_KEYS = [k.strip() for k in os.getenv("GROQ_API_KEY", "").split(",") if k.strip()]
+
+# 3. Mistral Experiment (High-volume prose overflow, supports comma-separated keys)
+MISTRAL_API_KEYS = [k.strip() for k in os.getenv("MISTRAL_API_KEY", "").split(",") if k.strip()]
+
+# 4. OpenRouter Free Tier (Extra overflow cushion)
+OPENROUTER_API_KEYS = [k.strip() for k in os.getenv("OPENROUTER_API_KEY", "").split(",") if k.strip()]
+
+# 5. Google Gemini AI Studio (Reserved primarily for image screenshots & scanned PDFs)
+GEMINI_API_KEYS = [k.strip() for k in os.getenv("GEMINI_API_KEY", "").split(",") if k.strip()]
+
+# --- Quotas, Caching & Security ---
+USER_DAILY_LIMIT = int(os.getenv("USER_DAILY_LIMIT", "45"))      # Signed-in LinkedIn user / 24h (office Wi-Fi safe!)
+GUEST_DAILY_LIMIT = int(os.getenv("GUEST_DAILY_LIMIT", "3"))     # Unsigned preview tries / IP / 24h
+IP_HOURLY_BURST = int(os.getenv("IP_HOURLY_BURST", "120"))       # High enough for 25 colleagues sharing 1 office IP
+MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", str(6 * 1024 * 1024)))  # 6 MB cap
+CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "86400")) # 24 hours
+CACHE_MAX_ENTRIES = int(os.getenv("CACHE_MAX_ENTRIES", "500"))
+MAX_JD_CHARS = 9000
+
+# Active verified 2026 model pools per provider
+CLOUDFLARE_MODELS = [
+    "@cf/google/gemma-4-26b-a4b-it",
+    "@cf/qwen/qwen3.8-27b",
+    "@cf/openai/gpt-oss-120b",
+    "@cf/openai/gpt-oss-20b",
+    "@cf/mistralai/mistral-small-3.1-24b-instruct",
+]
+CLOUDFLARE_VISION_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"
+
+GROQ_MODELS = [
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+]
+
+MISTRAL_MODELS = [
+    "mistral-small-latest",
+    "open-mistral-nemo",
+]
+
+OPENROUTER_MODELS = [
+    "openrouter/free",
+]
+
 GEMINI_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash",
     "gemini-4-hydrogen",
 ]
+
 SESSION_COOKIE = "hirepost_li_session"
 STATE_COOKIE = "hirepost_li_state"
 
-_ai_hits = defaultdict(list)
+# ==============================================================================
+# IN-MEMORY STATE: ASYNC CLIENT, COOLDOWNS, CACHE, RATE LIMITS
+# ==============================================================================
+http_client: httpx.AsyncClient | None = None
+_cooldowns: dict[str, float] = {}           # provider:model -> unix_ts until retry
+_jd_cache: OrderedDict[str, tuple[float, dict]] = OrderedDict()
+_user_hits: dict[str, list[float]] = defaultdict(list)
+_guest_hits: dict[str, list[float]] = defaultdict(list)
+_ip_burst_hits: dict[str, list[float]] = defaultdict(list)
 
-app = FastAPI(title="HirePost Studio — Multi-User LinkedIn Job Poster")
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global http_client
+    http_client = httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=10.0, read=55.0, write=30.0, pool=10.0),
+        limits=httpx.Limits(max_connections=100, max_keepalive_connections=25),
+        http2=False,
+    )
+    yield
+    await http_client.aclose()
+
+
+app = FastAPI(title="HirePost Studio v2 — Multi-User Cloud AI Poster", lifespan=lifespan)
+
+# Strict CORS when APP_BASE_URL is configured
+allowed_origins = [APP_BASE_URL] if APP_BASE_URL else ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_credentials=True if APP_BASE_URL else False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-User-Gemini-Key"],
 )
+
+
+@app.middleware("http")
+async def security_and_size_middleware(request: Request, call_next):
+    # Enforce payload cap before reading body into RAM
+    cl = request.headers.get("content-length")
+    if cl and cl.isdigit() and int(cl) > MAX_BODY_BYTES:
+        return JSONResponse(
+            status_code=413,
+            content={"detail": "Upload too large. Please keep JD files and images under 6 MB."},
+        )
+
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    return response
 
 
 # ==============================================================================
@@ -114,6 +201,81 @@ def get_base_url(request: Request) -> str:
 
 def is_https_request(request: Request) -> bool:
     return get_base_url(request).startswith("https://")
+
+
+def verify_same_origin(request: Request):
+    """CSRF protection for cookie-authenticated POST endpoints."""
+    origin = request.headers.get("origin") or request.headers.get("referer")
+    if not origin:
+        return
+    expected_host = urlparse(get_base_url(request)).netloc.lower()
+    req_host = urlparse(origin).netloc.lower()
+    if expected_host and req_host and req_host != expected_host:
+        raise HTTPException(status_code=403, detail="Cross-origin request blocked by CSRF policy.")
+
+
+def get_client_ip(request: Request) -> str:
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+# ==============================================================================
+# COOLDOWN & CACHE HELPERS
+# ==============================================================================
+def is_in_cooldown(key: str) -> bool:
+    until = _cooldowns.get(key, 0.0)
+    if until > time.time():
+        return True
+    if key in _cooldowns:
+        _cooldowns.pop(key, None)
+    return False
+
+
+def mark_cooldown(key: str, seconds: int):
+    _cooldowns[key] = time.time() + max(30, seconds)
+
+
+def parse_retry_after(resp: httpx.Response, default_sec: int = 600) -> int:
+    ra = resp.headers.get("retry-after", "").strip()
+    if ra.isdigit():
+        return min(max(int(ra), 60), 3600)
+    return default_sec
+
+
+def cache_get(cache_key: str):
+    item = _jd_cache.get(cache_key)
+    if not item:
+        return None
+    ts, val = item
+    if time.time() - ts > CACHE_TTL_SECONDS:
+        _jd_cache.pop(cache_key, None)
+        return None
+    _jd_cache.move_to_end(cache_key)
+    return val
+
+
+def cache_set(cache_key: str, val: dict):
+    _jd_cache[cache_key] = (time.time(), val)
+    _jd_cache.move_to_end(cache_key)
+    while len(_jd_cache) > CACHE_MAX_ENTRIES:
+        _jd_cache.popitem(last=False)
+
+
+def active_providers_summary() -> dict:
+    return {
+        "cloudflare": bool(CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN),
+        "groq": len(GROQ_API_KEYS),
+        "mistral": len(MISTRAL_API_KEYS),
+        "openrouter": len(OPENROUTER_API_KEYS),
+        "gemini": len(GEMINI_API_KEYS),
+    }
+
+
+def has_any_ai_provider() -> bool:
+    s = active_providers_summary()
+    return bool(s["cloudflare"] or s["groq"] or s["mistral"] or s["openrouter"] or s["gemini"])
 
 
 # ==============================================================================
@@ -342,17 +504,189 @@ Final line: Exactly 6 CamelCase hashtags on one line starting with the company n
 """
 
 
+def _extract_json_block(raw_text: str) -> str:
+    s = (raw_text or "").strip()
+    # Remove thinking blocks if a reasoning model emits <think>...</think>
+    s = re.sub(r"<think>.*?</think>", "", s, flags=re.DOTALL | re.IGNORECASE).strip()
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s, flags=re.IGNORECASE).strip()
+    if s.startswith("{") and s.endswith("}"):
+        return s
+    m = re.search(r"\{.*\}", s, flags=re.DOTALL)
+    return m.group(0) if m else s
+
+
+def _postprocess_model_output(
+    raw_text: str,
+    want_json: bool,
+    caption_style: str,
+    company_name: str,
+    recruiter_email: str,
+    meta: dict,
+) -> str | None:
+    if not raw_text:
+        return None
+    if want_json:
+        try:
+            cleaned = _extract_json_block(raw_text)
+            obj = json.loads(cleaned)
+            if not isinstance(obj, dict):
+                return None
+            jt = obj.get("jobTitle") or ""
+            dept = obj.get("department") or ""
+            if isinstance(obj.get("caption"), str) and obj["caption"].strip():
+                obj["caption"] = format_caption(
+                    obj["caption"], caption_style, company_name, jt, dept, recruiter_email
+                )
+            return json.dumps(obj, ensure_ascii=False)
+        except Exception:
+            return None
+    cleaned_prose = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL | re.IGNORECASE).strip()
+    return format_caption(
+        cleaned_prose,
+        caption_style,
+        company_name,
+        meta.get("jobTitle", ""),
+        meta.get("department", ""),
+        recruiter_email,
+    )
+
+
+# ==============================================================================
+# ASYNC MULTI-PROVIDER AI WATERFALL CALLERS
+# ==============================================================================
+async def _call_openai_compat(
+    provider_name: str,
+    endpoint_url: str,
+    api_key: str,
+    model: str,
+    system_text: str,
+    user_text: str,
+    want_json: bool,
+    extra_headers: dict | None = None,
+    inline_image: tuple[str, str] | None = None,
+) -> tuple[str | None, int]:
+    cd_key = f"{provider_name}:{model}"
+    if is_in_cooldown(cd_key):
+        return None, 429
+
+    if inline_image:
+        mime, b64 = inline_image
+        user_content = [
+            {"type": "text", "text": user_text},
+            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+        ]
+    else:
+        user_content = user_text
+
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_text},
+            {"role": "user", "content": user_content},
+        ],
+        "temperature": 0.35 if want_json else 0.6,
+        "max_tokens": 950,
+    }
+    if want_json and provider_name in ("groq", "mistral", "cloudflare"):
+        payload["response_format"] = {"type": "json_object"}
+
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+
+    try:
+        res = await http_client.post(endpoint_url, headers=headers, json=payload)
+    except httpx.HTTPError:
+        mark_cooldown(cd_key, 90)
+        return None, 504
+
+    if res.status_code == 200:
+        data = res.json()
+        choices = data.get("choices") or []
+        if choices:
+            msg = choices[0].get("message") or {}
+            content = msg.get("content") or ""
+            if isinstance(content, list):
+                content = "".join(c.get("text", "") for c in content if isinstance(c, dict))
+            if content.strip():
+                return content, 200
+        return None, 502
+
+    if res.status_code == 429:
+        mark_cooldown(cd_key, parse_retry_after(res, 600))
+    elif res.status_code in (404, 410):
+        mark_cooldown(cd_key, 21600)  # 6h cooldown on deprecated/missing model
+    elif res.status_code in (401, 403):
+        mark_cooldown(cd_key, 3600)
+    elif res.status_code >= 500:
+        mark_cooldown(cd_key, 120)
+    return None, res.status_code
+
+
+async def _call_gemini(
+    api_key: str,
+    model: str,
+    body: dict,
+    key_index: int = 0,
+    is_user_key: bool = False,
+) -> tuple[str | None, int]:
+    cd_key = f"gemini:{key_index}:{model}"
+    if not is_user_key and is_in_cooldown(cd_key):
+        return None, 429
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    try:
+        res = await http_client.post(
+            url,
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+            json=body,
+        )
+    except httpx.HTTPError:
+        if not is_user_key:
+            mark_cooldown(cd_key, 90)
+        return None, 504
+
+    if res.status_code == 200:
+        data = res.json()
+        try:
+            text = data["candidates"][0]["content"]["parts"][0].get("text", "")
+            if text.strip():
+                return text, 200
+        except Exception:
+            return None, 502
+
+    if not is_user_key:
+        if res.status_code == 429:
+            mark_cooldown(cd_key, parse_retry_after(res, 900))
+        elif res.status_code in (404, 410):
+            mark_cooldown(cd_key, 21600)
+        elif res.status_code >= 500:
+            mark_cooldown(cd_key, 120)
+    return None, res.status_code
+
+
 # ==============================================================================
 # ROUTES: FRONTEND & HEALTH
 # ==============================================================================
 @app.get("/health")
 def health():
+    now = time.time()
+    active_cds = {k: int(v - now) for k, v in _cooldowns.items() if v > now}
     return {
         "status": "ok",
+        "version": "2.0-scale",
         "oauth_configured": bool(LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET),
-        "ai_configured": bool(GEMINI_API_KEYS or GROQ_API_KEY),
-        "gemini_keys": len(GEMINI_API_KEYS),
-        "groq_fallback": bool(GROQ_API_KEY),
+        "ai_configured": has_any_ai_provider(),
+        "providers": active_providers_summary(),
+        "cache_entries": len(_jd_cache),
+        "active_cooldowns": active_cds,
+        "limits": {
+            "signed_in_daily": USER_DAILY_LIMIT,
+            "guest_daily": GUEST_DAILY_LIMIT,
+        },
     }
 
 
@@ -373,7 +707,7 @@ def linkedin_login(request: Request):
     if not LINKEDIN_CLIENT_ID or not LINKEDIN_CLIENT_SECRET:
         raise HTTPException(
             status_code=503,
-            detail="LinkedIn OAuth is not configured on the server. Set LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET.",
+            detail="LinkedIn OAuth is not configured on the server.",
         )
 
     state = secrets.token_urlsafe(24)
@@ -399,7 +733,13 @@ def linkedin_login(request: Request):
 
 
 @app.get("/auth/linkedin/callback")
-def linkedin_callback(request: Request, code: str = "", state: str = "", error: str = "", error_description: str = ""):
+async def linkedin_callback(
+    request: Request,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+    error_description: str = "",
+):
     if error:
         return RedirectResponse(url=f"/?auth_error={urlencode({'m': error_description or error})[2:]}", status_code=302)
 
@@ -408,7 +748,7 @@ def linkedin_callback(request: Request, code: str = "", state: str = "", error: 
         return RedirectResponse(url="/?auth_error=Invalid+OAuth+state.+Please+try+signing+in+again.", status_code=302)
 
     redirect_uri = f"{get_base_url(request)}/auth/linkedin/callback"
-    token_res = requests.post(
+    token_res = await http_client.post(
         "https://www.linkedin.com/oauth/v2/accessToken",
         data={
             "grant_type": "authorization_code",
@@ -418,21 +758,19 @@ def linkedin_callback(request: Request, code: str = "", state: str = "", error: 
             "client_secret": LINKEDIN_CLIENT_SECRET,
         },
         headers={"Content-Type": "application/x-www-form-urlencoded"},
-        timeout=20,
     )
-    if not token_res.ok:
-        return RedirectResponse(url="/?auth_error=LinkedIn+token+exchange+failed.+Verify+redirect+URL+and+credentials.", status_code=302)
+    if not token_res.is_success:
+        return RedirectResponse(url="/?auth_error=LinkedIn+token+exchange+failed.+Check+redirect+URL.", status_code=302)
 
     token_data = token_res.json()
     access_token = token_data.get("access_token", "")
     expires_in = int(token_data.get("expires_in", 5184000))
 
-    profile_res = requests.get(
+    profile_res = await http_client.get(
         "https://api.linkedin.com/v2/userinfo",
         headers={"Authorization": f"Bearer {access_token}"},
-        timeout=15,
     )
-    if not profile_res.ok:
+    if not profile_res.is_success:
         return RedirectResponse(url="/?auth_error=Could+not+load+LinkedIn+profile.", status_code=302)
 
     profile = profile_res.json()
@@ -466,132 +804,84 @@ def linkedin_callback(request: Request, code: str = "", state: str = "", error: 
 def auth_me(request: Request):
     oauth_ready = bool(LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET)
     sess = open_session(request.cookies.get(SESSION_COOKIE, ""))
+    now = time.time()
     if not sess:
+        ip = get_client_ip(request)
+        used = len([t for t in _guest_hits.get(ip, []) if now - t < 86400])
         return {
             "authenticated": False,
             "oauth_configured": oauth_ready,
-            "ai_configured": bool(GEMINI_API_KEYS or GROQ_API_KEY),
+            "ai_configured": has_any_ai_provider(),
+            "ai_quota": {"used": used, "limit": GUEST_DAILY_LIMIT, "tier": "guest"},
         }
+    urn = sess.get("author_urn", "")
+    used = len([t for t in _user_hits.get(urn, []) if now - t < 86400])
     return {
         "authenticated": True,
         "oauth_configured": oauth_ready,
-        "ai_configured": bool(GEMINI_API_KEYS or GROQ_API_KEY),
+        "ai_configured": has_any_ai_provider(),
         "name": sess.get("name", ""),
         "email": sess.get("email", ""),
         "picture": sess.get("picture", ""),
-        "author_urn": sess.get("author_urn", ""),
+        "author_urn": urn,
+        "ai_quota": {"used": used, "limit": USER_DAILY_LIMIT, "tier": "member"},
     }
 
 
 @app.post("/auth/logout")
-def auth_logout(response: Response):
+def auth_logout(request: Request, response: Response):
+    verify_same_origin(request)
     response.delete_cookie(SESSION_COOKIE)
     return {"status": "logged_out"}
 
 
 # ==============================================================================
-# ROUTE: AI JD EXTRACTION & CAPTION GENERATION PROXY
+# ROUTE: HIGH-SCALE ASYNC AI WATERFALL PROXY
 # ==============================================================================
-def _postprocess_model_output(raw_text: str, want_json: bool, caption_style: str, company_name: str, recruiter_email: str, meta: dict) -> str:
-    if not raw_text:
-        return raw_text
-    try:
-        if want_json:
-            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE)
-            obj = json.loads(cleaned)
-            if isinstance(obj, dict):
-                jt = obj.get("jobTitle") or ""
-                dept = obj.get("department") or ""
-                if isinstance(obj.get("caption"), str) and obj["caption"].strip():
-                    obj["caption"] = format_caption(
-                        obj["caption"], caption_style, company_name, jt, dept, recruiter_email
-                    )
-                return json.dumps(obj, ensure_ascii=False)
-        else:
-            return format_caption(
-                raw_text,
-                caption_style,
-                company_name,
-                meta.get("jobTitle", ""),
-                meta.get("department", ""),
-                recruiter_email,
-            )
-    except Exception:
-        pass
-    return raw_text
-
-
-def _call_groq_fallback(sys_parts: list, contents: list, want_json: bool):
-    if not GROQ_API_KEY:
-        return None
-    system_text = "\n\n".join(p.get("text", "") for p in sys_parts if p.get("text"))
-    user_texts = []
-    has_binary = False
-    for msg in contents:
-        for part in msg.get("parts", []):
-            if part.get("text"):
-                user_texts.append(part["text"])
-            if part.get("inlineData"):
-                has_binary = True
-    if has_binary and not user_texts:
-        return None
-
-    groq_payload = {
-        "model": GROQ_MODEL,
-        "messages": [
-            {"role": "system", "content": system_text},
-            {"role": "user", "content": "\n\n".join(user_texts)},
-        ],
-        "temperature": 0.4,
-    }
-    if want_json:
-        groq_payload["response_format"] = {"type": "json_object"}
-
-    res = requests.post(
-        "https://api.groq.com/openai/v1/chat/completions",
-        headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-        json=groq_payload,
-        timeout=45,
-    )
-    if not res.ok:
-        return None
-    choices = res.json().get("choices") or []
-    if not choices:
-        return None
-    return (choices[0].get("message") or {}).get("content", "")
-
-
 @app.post("/ai-proxy")
 async def ai_proxy(request: Request):
+    started = time.time()
     body = await request.json()
-    user_key = (request.headers.get("x-user-gemini-key") or "").strip()
-    candidate_keys = [user_key] if user_key else list(GEMINI_API_KEYS)
+    user_gemini_key = (request.headers.get("x-user-gemini-key") or "").strip()
 
-    if not candidate_keys and not GROQ_API_KEY:
+    if not user_gemini_key and not has_any_ai_provider():
         raise HTTPException(
             status_code=503,
-            detail="No AI API key configured. Add GEMINI_API_KEY (or GROQ_API_KEY) on Render, or enter your own key in Brand Studio.",
+            detail="No AI providers configured on server. Add Cloudflare, Groq, Mistral, or Gemini keys in Render.",
         )
 
-    if not user_key:
-        client_ip = (
-            request.headers.get("x-forwarded-for")
-            or (request.client.host if request.client else "unknown")
-        ).split(",")[0].strip()
-        now = time.time()
-        _ai_hits[client_ip] = [t for t in _ai_hits[client_ip] if now - t < 3600]
-        if len(_ai_hits[client_ip]) >= AI_RATE_LIMIT_PER_HOUR:
-            raise HTTPException(
-                status_code=429,
-                detail="Hourly free AI limit reached for this IP. Try again shortly or add your own free Gemini key in Brand Studio.",
-            )
-        _ai_hits[client_ip].append(now)
+    # --- Office-Wi-Fi-Friendly Per-User + Anti-Bot Rate Limiting ---
+    sess = open_session(request.cookies.get(SESSION_COOKIE, ""))
+    client_ip = get_client_ip(request)
+    now = time.time()
 
+    if not user_gemini_key:
+        # Global burst guard per IP (high enough for 25 colleagues sharing 1 office Wi-Fi)
+        _ip_burst_hits[client_ip] = [t for t in _ip_burst_hits[client_ip] if now - t < 3600]
+        if len(_ip_burst_hits[client_ip]) >= IP_HOURLY_BURST:
+            raise HTTPException(status_code=429, detail="Network burst limit reached. Please try again in a few minutes.")
+
+        if sess and sess.get("author_urn"):
+            urn = sess["author_urn"]
+            _user_hits[urn] = [t for t in _user_hits[urn] if now - t < 86400]
+            if len(_user_hits[urn]) >= USER_DAILY_LIMIT:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"You have reached your {USER_DAILY_LIMIT} daily AI extractions. Add your own free key in Brand Studio for unlimited runs.",
+                )
+        else:
+            _guest_hits[client_ip] = [t for t in _guest_hits[client_ip] if now - t < 86400]
+            if len(_guest_hits[client_ip]) >= GUEST_DAILY_LIMIT:
+                raise HTTPException(
+                    status_code=401,
+                    detail=f"Free guest preview limit ({GUEST_DAILY_LIMIT}/day) reached. Click 'Sign in with LinkedIn' to unlock {USER_DAILY_LIMIT} free runs/day!",
+                )
+
+    # --- Extract Metadata & Normalize Prompt ---
     meta = body.pop("_meta", {}) or {}
     caption_style = meta.get("captionStyle", "executive")
     company_name = meta.get("companyName", "")
     recruiter_email = meta.get("recruiterEmail", "")
-
     gen_cfg = body.get("generationConfig") or {}
     want_json = gen_cfg.get("responseMimeType") == "application/json"
 
@@ -600,68 +890,177 @@ async def ai_proxy(request: Request):
     sys_parts = list(sys_inst.get("parts") or [])
     sys_parts.append({"text": style_rules})
     body["systemInstruction"] = {"parts": sys_parts}
+    system_text = "\n\n".join(p.get("text", "") for p in sys_parts if p.get("text"))
 
-    hit_quota = False
-    last_status = 502
+    # Inspect contents: text vs multimodal binary (image / scanned PDF)
+    user_texts = []
+    inline_binary = None  # (mimeType, base64)
+    for msg in body.get("contents", []):
+        for part in msg.get("parts", []):
+            if part.get("text"):
+                txt = part["text"]
+                if len(txt) > MAX_JD_CHARS:
+                    txt = txt[:MAX_JD_CHARS] + "\n[Truncated for speed]"
+                    part["text"] = txt
+                user_texts.append(txt)
+            if part.get("inlineData"):
+                inline_binary = (
+                    part["inlineData"].get("mimeType", "application/octet-stream"),
+                    part["inlineData"].get("data", ""),
+                )
 
-    # 1. Try all configured Gemini models & keys (rotates automatically on 429 / 404 / 503)
-    for key in candidate_keys:
+    combined_user_text = "\n\n".join(user_texts)
+
+    # --- Step 0: Check SHA-256 Cache (Instant 0-token hit for repeated JDs) ---
+    cache_hash = None
+    if not inline_binary and combined_user_text.strip():
+        hasher = hashlib.sha256()
+        hasher.update(
+            json.dumps(
+                {
+                    "t": re.sub(r"\s+", " ", combined_user_text.strip().lower()),
+                    "s": caption_style,
+                    "c": company_name.strip().lower(),
+                    "e": recruiter_email.strip().lower(),
+                    "j": want_json,
+                },
+                sort_keys=True,
+            ).encode("utf-8")
+        )
+        cache_hash = hasher.hexdigest()
+        cached = cache_get(cache_hash)
+        if cached:
+            elapsed_ms = int((time.time() - started) * 1000)
+            return JSONResponse(
+                content=cached,
+                headers={"X-AI-Provider": f"cache ({elapsed_ms}ms)"},
+            )
+
+    def _record_usage():
+        if user_gemini_key:
+            return
+        _ip_burst_hits[client_ip].append(now)
+        if sess and sess.get("author_urn"):
+            _user_hits[sess["author_urn"]].append(now)
+        else:
+            _guest_hits[client_ip].append(now)
+
+    def _wrap_success(formatted_text: str, provider_label: str):
+        resp_obj = {"candidates": [{"content": {"parts": [{"text": formatted_text}]}}]}
+        if cache_hash:
+            cache_set(cache_hash, resp_obj)
+        _record_usage()
+        elapsed = round(time.time() - started, 1)
+        print(f"[AI OK] provider={provider_label} latency={elapsed}s")
+        return JSONResponse(
+            content=resp_obj,
+            headers={"X-AI-Provider": f"{provider_label} • {elapsed}s"},
+        )
+
+    # --- Step 1: BYO Gemini Key Mode (User's own key in Brand Studio) ---
+    if user_gemini_key:
         for model in GEMINI_MODELS:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            try:
-                res = requests.post(
-                    url,
-                    headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-                    json=body,
-                    timeout=60,
-                )
-            except requests.RequestException:
-                continue
+            raw, status = await _call_gemini(user_gemini_key, model, body, is_user_key=True)
+            if raw:
+                formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
+                if formatted:
+                    return _wrap_success(formatted, f"Your Gemini ({model})")
+        raise HTTPException(status_code=502, detail="Your personal Gemini API key returned an error or hit quota.")
 
-            if res.ok:
-                data = res.json()
-                try:
-                    part = data["candidates"][0]["content"]["parts"][0]
-                    raw_text = part.get("text", "")
-                    if raw_text:
-                        part["text"] = _postprocess_model_output(
-                            raw_text, want_json, caption_style, company_name, recruiter_email, meta
-                        )
-                except Exception:
-                    pass
-                print(f"AI extraction succeeded via Gemini ({model})")
-                return data
+    # --- Step 2: Multimodal Route (Screenshots & Scanned Image-Only PDFs) ---
+    if inline_binary:
+        mime, b64 = inline_binary
+        # 2A: Gemini (native PDF & image OCR)
+        for ki, gkey in enumerate(GEMINI_API_KEYS):
+            for model in GEMINI_MODELS:
+                raw, _ = await _call_gemini(gkey, model, body, key_index=ki)
+                if raw:
+                    formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
+                    if formatted:
+                        return _wrap_success(formatted, f"Gemini Vision ({model})")
 
-            last_status = res.status_code
-            if res.status_code == 429:
-                hit_quota = True
-                continue  # Try next model / next key instead of giving up!
-            if res.status_code in (404, 500, 502, 503):
-                continue
-            # Hard auth / bad request error on this key -> try next key if any
-            break
+        # 2B: Cloudflare Llama-4 Scout Vision fallback (for PNG/JPG/WEBP screenshots)
+        if CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN and mime.startswith("image/"):
+            cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions"
+            raw, _ = await _call_openai_compat(
+                "cloudflare", cf_url, CLOUDFLARE_API_TOKEN, CLOUDFLARE_VISION_MODEL,
+                system_text, combined_user_text, want_json, inline_image=(mime, b64)
+            )
+            if raw:
+                formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
+                if formatted:
+                    return _wrap_success(formatted, "Cloudflare Vision (Llama-4-Scout)")
 
-    # 2. Automatic Free Groq Fallback (handles DOCX/TXT/pasted JDs at 1,000+ req/day)
-    if GROQ_API_KEY:
-        try:
-            groq_text = _call_groq_fallback(sys_parts, body.get("contents", []), want_json)
-            if groq_text:
-                formatted = _postprocess_model_output(
-                    groq_text, want_json, caption_style, company_name, recruiter_email, meta
-                )
-                print(f"AI extraction succeeded via Groq fallback ({GROQ_MODEL})")
-                return {"candidates": [{"content": {"parts": [{"text": formatted}]}}]}
-        except Exception:
-            pass
-
-    if hit_quota:
         raise HTTPException(
             status_code=429,
-            detail="Free daily Gemini quota exhausted on server. Add a free Groq fallback key on Render, or paste your own Gemini API key in Brand Studio.",
+            detail="Vision/OCR quota busy right now. Try uploading a text PDF/DOCX or pasting the JD text.",
         )
+
+    # --- Step 3: High-Capacity Text Waterfall (Handles 500–1,000+ JDs/day free!) ---
+    # Tier 1: Cloudflare Workers AI (Primary: 10K neurons/day, 300 RPM, zero training)
+    if CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN:
+        cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions"
+        for model in CLOUDFLARE_MODELS:
+            raw, _ = await _call_openai_compat(
+                "cloudflare", cf_url, CLOUDFLARE_API_TOKEN, model,
+                system_text, combined_user_text, want_json
+            )
+            if raw:
+                formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
+                if formatted:
+                    short_m = model.split("/")[-1]
+                    return _wrap_success(formatted, f"Cloudflare AI ({short_m})")
+
+    # Tier 2: Groq (Ultra-fast flagship reasoning across 3 separate 200K TPD pools)
+    for gkey in GROQ_API_KEYS:
+        for model in GROQ_MODELS:
+            raw, _ = await _call_openai_compat(
+                "groq", "https://api.groq.com/openai/v1/chat/completions", gkey, model,
+                system_text, combined_user_text, want_json
+            )
+            if raw:
+                formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
+                if formatted:
+                    short_m = model.split("/")[-1]
+                    return _wrap_success(formatted, f"Groq ({short_m})")
+
+    # Tier 3: Mistral Experiment (High-volume prose overflow)
+    for mkey in MISTRAL_API_KEYS:
+        for model in MISTRAL_MODELS:
+            raw, _ = await _call_openai_compat(
+                "mistral", "https://api.mistral.ai/v1/chat/completions", mkey, model,
+                system_text, combined_user_text, want_json
+            )
+            if raw:
+                formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
+                if formatted:
+                    return _wrap_success(formatted, f"Mistral ({model})")
+
+    # Tier 4: OpenRouter Free Tier
+    for okey in OPENROUTER_API_KEYS:
+        for model in OPENROUTER_MODELS:
+            raw, _ = await _call_openai_compat(
+                "openrouter", "https://openrouter.ai/api/v1/chat/completions", okey, model,
+                system_text, combined_user_text, want_json,
+                extra_headers={"HTTP-Referer": APP_BASE_URL or "https://hirepost-studio.onrender.com", "X-Title": "HirePost Studio"},
+            )
+            if raw:
+                formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
+                if formatted:
+                    return _wrap_success(formatted, "OpenRouter Free")
+
+    # Tier 5: Gemini Text Fallback (Last resort to preserve Gemini quota for screenshots)
+    for ki, gkey in enumerate(GEMINI_API_KEYS):
+        for model in GEMINI_MODELS:
+            raw, _ = await _call_gemini(gkey, model, body, key_index=ki)
+            if raw:
+                formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
+                if formatted:
+                    return _wrap_success(formatted, f"Gemini ({model})")
+
     raise HTTPException(
-        status_code=502,
-        detail=f"AI service temporarily unavailable (HTTP {last_status}). Used local fallback parser.",
+        status_code=429,
+        detail="All configured free AI providers are temporarily busy. Wait 1 minute or add a personal Gemini key in Brand Studio.",
     )
 
 
@@ -670,6 +1069,7 @@ async def ai_proxy(request: Request):
 # ==============================================================================
 @app.post("/publish-linkedin")
 async def publish_linkedin(request: Request):
+    verify_same_origin(request)
     try:
         sess = open_session(request.cookies.get(SESSION_COOKIE, ""))
         if not sess:
@@ -700,26 +1100,24 @@ async def publish_linkedin(request: Request):
         image_urn = None
         if raw_img:
             img_bytes, content_type = decode_image_bytes(raw_img)
-            init_res = requests.post(
+            init_res = await http_client.post(
                 "https://api.linkedin.com/rest/images?action=initializeUpload",
                 headers=li_headers(access_token),
                 json={"initializeUploadRequest": {"owner": author_urn}},
-                timeout=20,
             )
-            if not init_res.ok:
+            if not init_res.is_success:
                 raise HTTPException(status_code=init_res.status_code, detail=init_res.text)
 
             upload_info = init_res.json()["value"]
             upload_url = upload_info["uploadUrl"]
             image_urn = upload_info["image"]
 
-            put_res = requests.put(
+            put_res = await http_client.put(
                 upload_url,
                 headers={"Authorization": f"Bearer {access_token}", "Content-Type": content_type},
-                data=img_bytes,
-                timeout=30,
+                content=img_bytes,
             )
-            if not put_res.ok:
+            if not put_res.is_success:
                 raise HTTPException(status_code=put_res.status_code, detail=put_res.text)
 
         post_payload = {
@@ -737,13 +1135,12 @@ async def publish_linkedin(request: Request):
         if image_urn:
             post_payload["content"] = {"media": {"id": image_urn}}
 
-        post_res = requests.post(
+        post_res = await http_client.post(
             "https://api.linkedin.com/rest/posts",
             headers=li_headers(access_token),
             json=post_payload,
-            timeout=20,
         )
-        if not post_res.ok:
+        if not post_res.is_success:
             raise HTTPException(status_code=post_res.status_code, detail=post_res.text)
 
         post_id = post_res.headers.get("x-restli-id", "")
@@ -757,6 +1154,6 @@ async def publish_linkedin(request: Request):
         }
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Unexpected error publishing to LinkedIn.")

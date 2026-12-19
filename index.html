@@ -6,6 +6,8 @@
   <title>HirePost Studio — AI LinkedIn Hiring Poster & Auto-Publisher</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>if (window.pdfjsLib) { pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -33,7 +35,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 class="font-display font-extrabold text-base sm:text-lg tracking-tight truncate">HirePost Studio</h1>
-            <span class="hidden sm:inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-emerald-300 border border-emerald-400/20">Multi-User Cloud</span>
+            <span class="hidden sm:inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-emerald-300 border border-emerald-400/20">v2 Cloud Scale</span>
           </div>
           <p id="headerSubtext" class="text-[11px] text-slate-300 truncate">Dynamic AI Hiring Posters & LinkedIn Auto-Publisher</p>
         </div>
@@ -129,7 +131,7 @@
             </button>
             <button id="btnClearAll" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100">Clear</button>
           </div>
-          <p id="aiStatusNote" class="mt-2 text-[11px] text-slate-500 hidden"></p>
+          <div id="aiStatusNote" class="mt-2.5 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2"><span id="aiQuotaBadge" class="inline-flex items-center gap-1.5 text-[11px] text-slate-500"></span><a id="aiUnlockLink" href="/auth/linkedin" class="hidden text-[11px] font-bold text-[#0A66C2] hover:underline">Sign in with LinkedIn for 45/day free →</a></div>
         </div>
 
         <!-- CARD 2: STRUCTURED ROLE DETAILS -->
@@ -663,6 +665,20 @@
           ? 'Click <strong>Sign in with LinkedIn</strong> (top right) to publish directly to your own feed.'
           : 'Sign in with LinkedIn once server OAuth keys are added, or use Download PNG + Manual Mode.';
         pubBtnLabel.textContent = 'Sign in & Publish to LinkedIn';
+      }
+
+      // Update AI daily quota indicator
+      const qBadge = document.getElementById('aiQuotaBadge');
+      const qUnlock = document.getElementById('aiUnlockLink');
+      if (authUser.ai_quota && qBadge) {
+        const { used, limit, tier } = authUser.ai_quota;
+        if (tier === 'member') {
+          qBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span> Member AI Quota: <strong>${used}/${limit}</strong> today (office Wi-Fi safe)`;
+          if (qUnlock) qUnlock.classList.add('hidden');
+        } else {
+          qBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span> Guest Preview: <strong>${used}/${limit}</strong> today`;
+          if (qUnlock && authUser.oauth_configured) qUnlock.classList.remove('hidden');
+        }
       }
 
       // Check URL query notices after OAuth redirect
@@ -1745,14 +1761,49 @@
         const res = await mammoth.extractRawText({ arrayBuffer: buf });
         uploadedFilePayload = { name: file.name, type: 'text', text: res.value };
         document.getElementById('jdRawText').value = res.value.slice(0, 8000);
-      } else if (['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+      } else if (ext === 'pdf') {
+        let extractedPdfText = '';
+        try {
+          if (window.pdfjsLib) {
+            const buf = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+            const maxPages = Math.min(pdf.numPages, 8);
+            const pageTexts = [];
+            for (let p = 1; p <= maxPages; p++) {
+              const page = await pdf.getPage(p);
+              const content = await page.getTextContent();
+              pageTexts.push(content.items.map(it => it.str).join(' '));
+            }
+            extractedPdfText = pageTexts.join('\n').replace(/[ \t]+/g, ' ').trim();
+          }
+        } catch (pdfErr) {
+          extractedPdfText = '';
+        }
+
+        if (extractedPdfText.length >= 80) {
+          // Text-based PDF -> run through high-capacity Cloudflare/Groq text waterfall (saves Gemini Vision!)
+          uploadedFilePayload = { name: file.name, type: 'text', text: extractedPdfText };
+          document.getElementById('jdRawText').value = extractedPdfText.slice(0, 9000);
+          showToast('PDF text extracted locally in browser — routing to fast text AI!', 'info');
+        } else {
+          // Scanned image-only PDF -> route binary to Vision OCR
+          const b64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          uploadedFilePayload = { name: file.name, type: 'binary', base64: b64, mimeType: 'application/pdf' };
+          showToast('Scanned PDF detected — routing to Vision OCR.', 'info');
+        }
+      } else if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
         const b64 = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result.split(',')[1]);
           reader.onerror = reject;
           reader.readAsDataURL(file);
         });
-        const mimeType = ext === 'pdf' ? 'application/pdf' : (file.type || `image/${ext === 'jpg' ? 'jpeg' : ext}`);
+        const mimeType = file.type || `image/${ext === 'jpg' ? 'jpeg' : ext}`;
         uploadedFilePayload = { name: file.name, type: 'binary', base64: b64, mimeType };
       } else {
         showToast('Unsupported file type. Use PDF, DOCX, TXT, MD, or PNG/JPG.', 'warn');
@@ -1834,15 +1885,22 @@ ${rawText ? '\nJOB DESCRIPTION:\n' + rawText : '\nRead the attached JD document/
           }),
         });
 
+        let providerUsed = 'Cloud AI';
         if (res.ok) {
+          providerUsed = res.headers.get('X-AI-Provider') || 'Cloud AI';
           const data = await res.json();
           const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
           const cleaned = txt.replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
           parsed = JSON.parse(cleaned);
           usedAi = true;
+          window._lastProviderUsed = providerUsed;
         } else {
           const err = await res.json().catch(() => ({}));
-          showToast(err.detail || 'AI unavailable — used smart local fallback.', 'warn');
+          if (res.status === 401 && !authUser.authenticated) {
+            showToast(err.detail || 'Sign in with LinkedIn to unlock 45 free AI runs/day!', 'warn');
+          } else {
+            showToast(err.detail || 'AI busy — used smart local fallback.', 'warn');
+          }
         }
       } catch (e) {
         showToast('AI endpoint unreachable — used local fallback parser.', 'warn');
@@ -1851,7 +1909,10 @@ ${rawText ? '\nJOB DESCRIPTION:\n' + rawText : '\nRead the attached JD document/
       if (!parsed) parsed = smartFallbackParse(rawText || 'Open Position');
 
       applyExtractedFields(parsed);
-      document.getElementById('captionSourceLabel').textContent = usedAi ? 'Generated via Cloud Gemini AI' : 'Generated via Local Fallback';
+      document.getElementById('captionSourceLabel').textContent = usedAi
+        ? `Powered by ${window._lastProviderUsed || 'Cloud AI'}`
+        : 'Generated via Local Fallback';
+      loadAuthState();
 
       // Auto-rotate poster design so consecutive job posts ALWAYS look fresh!
       if (document.getElementById('chkAutoRotate').checked) {
@@ -1921,12 +1982,15 @@ Application Email: ${d.email}`
           }),
         });
         if (res.ok) {
+          const prov = res.headers.get('X-AI-Provider') || 'Cloud AI';
           const data = await res.json();
           const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
           if (txt) {
             document.getElementById('fCaption').value = txt.trim();
+            document.getElementById('captionSourceLabel').textContent = `Powered by ${prov}`;
             updateCharCount();
-            showToast('Caption regenerated!', 'success');
+            loadAuthState();
+            showToast(`Caption regenerated via ${prov}!`, 'success');
           }
         } else {
           const err = await res.json().catch(() => ({}));

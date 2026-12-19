@@ -1,15 +1,14 @@
-# HirePost Studio — Multi-User LinkedIn Hiring Poster & Auto-Publisher
+# HirePost Studio v2 — High-Scale Free Cloud AI Poster & Auto-Publisher
 
-## Quick Deploy to Render (5 Minutes)
-1. Push this folder to a GitHub repository.
-2. In Render, click **New + -> Web Service** and connect the repository.
-3. Build Command: `pip install -r requirements.txt`
-4. Start Command: `uvicorn app:app --host 0.0.0.0 --port $PORT`
-5. Set Environment Variables in Render:
-   - `LINKEDIN_CLIENT_ID`
-   - `LINKEDIN_CLIENT_SECRET`
-   - `APP_BASE_URL` (e.g. `https://hirepost-studio.onrender.com`)
-   - `SESSION_SECRET` (any random 32+ char string)
-   - `GEMINI_API_KEY` (from Google AI Studio)
-6. In LinkedIn Developer Portal -> Your App -> **Auth** tab -> **Authorized redirect URLs for your app**, add:
-   `https://<your-render-url>/auth/linkedin/callback`
+## Key v2 Upgrades
+- True async concurrency (`httpx.AsyncClient`) for 20-30 simultaneous users
+- 5-tier free AI waterfall with automatic 429/410 cooldowns:
+  1. Cloudflare Workers AI (`@cf/google/gemma-4-26b-a4b-it`, `@cf/qwen/qwen3.8-27b`, `@cf/openai/gpt-oss-120b`)
+  2. Groq (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`)
+  3. Mistral (`mistral-small-latest`)
+  4. OpenRouter Free (`openrouter/free`)
+  5. Google Gemini (`gemini-3.5-flash-lite`, `gemini-3.8-flash`) — reserved for screenshots & scanned PDFs
+- Browser-side PDF text extraction (`pdf.js`) so 95% of PDFs run on the high-capacity text waterfall
+- SHA-256 24h JD cache (0 tokens on repeat runs)
+- Office-Wi-Fi-safe per-user daily limits (45/day signed-in LinkedIn user, 3/day guest preview)
+- Strict CORS, CSRF origin verification, 6 MB upload guard, and security headers
