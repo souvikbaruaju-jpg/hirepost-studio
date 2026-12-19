@@ -103,7 +103,7 @@ async def lifespan(app: FastAPI):
     await http_client.aclose()
 
 
-app = FastAPI(title="HirePost Studio v2.1 — Multi-User Cloud AI Poster", lifespan=lifespan)
+app = FastAPI(title="HirePost Studio v2.2 — Multi-User Cloud AI Poster", lifespan=lifespan)
 
 allowed_origins = [APP_BASE_URL] if APP_BASE_URL else ["*"]
 app.add_middleware(
@@ -113,6 +113,15 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "X-User-Gemini-Key"],
 )
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    traceback.print_exc()
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Server error ({type(exc).__name__}): {str(exc)[:180]}"},
+    )
 
 
 @app.middleware("http")
@@ -717,7 +726,7 @@ def health():
     active_cds = {k: int(v - now) for k, v in _cooldowns.items() if v > now}
     return {
         "status": "ok",
-        "version": "2.1-scale",
+        "version": "2.2-scale",
         "app_base_url": APP_BASE_URL or "(auto)",
         "oauth_configured": bool(LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET),
         "ai_configured": has_any_ai_provider(),
@@ -987,7 +996,8 @@ async def ai_proxy(request: Request):
         _record_usage()
         elapsed = round(time.time() - started, 1)
         print(f"[AI OK] provider={provider_label} latency={elapsed}s")
-        return JSONResponse(content=resp_obj, headers={"X-AI-Provider": f"{provider_label} • {elapsed}s"})
+        safe_header = f"{provider_label} ({elapsed}s)".encode("ascii", "ignore").decode("ascii")
+        return JSONResponse(content=resp_obj, headers={"X-AI-Provider": safe_header})
 
     # Step 1: BYO Gemini Key
     if user_gemini_key:
