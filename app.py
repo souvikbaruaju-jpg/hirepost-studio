@@ -21,55 +21,48 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 # ==============================================================================
 LINKEDIN_CLIENT_ID = os.getenv("LINKEDIN_CLIENT_ID", "").strip()
 LINKEDIN_CLIENT_SECRET = os.getenv("LINKEDIN_CLIENT_SECRET", "").strip()
-APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
+# Sanitize accidental brackets, quotes, or trailing slashes in APP_BASE_URL
+APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip().strip("[]()\"' ").rstrip("/")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip() or secrets.token_hex(32)
 LINKEDIN_VERSION = os.getenv("LINKEDIN_VERSION", "202611").strip()
 
-# --- Multi-Provider Free AI Keys (Add as many as you want; app auto-routes!) ---
-# 1. Cloudflare Workers AI (Primary workhorse: 10K neurons/day, 300 RPM, zero data training)
-CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
-CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
-
-# 2. Groq (Ultra-fast flagship reasoning: 200K TPD per model, supports comma-separated keys)
-GROQ_API_KEYS = [k.strip() for k in os.getenv("GROQ_API_KEY", "").split(",") if k.strip()]
-
-# 3. Mistral Experiment (High-volume prose overflow, supports comma-separated keys)
-MISTRAL_API_KEYS = [k.strip() for k in os.getenv("MISTRAL_API_KEY", "").split(",") if k.strip()]
-
-# 4. OpenRouter Free Tier (Extra overflow cushion)
-OPENROUTER_API_KEYS = [k.strip() for k in os.getenv("OPENROUTER_API_KEY", "").split(",") if k.strip()]
-
-# 5. Google Gemini AI Studio (Reserved primarily for image screenshots & scanned PDFs)
-GEMINI_API_KEYS = [k.strip() for k in os.getenv("GEMINI_API_KEY", "").split(",") if k.strip()]
+# --- Multi-Provider Free AI Keys ---
+CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip().strip("\"'")
+CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip().strip("\"'")
+GROQ_API_KEYS = [k.strip().strip("\"'") for k in os.getenv("GROQ_API_KEY", "").split(",") if k.strip()]
+MISTRAL_API_KEYS = [k.strip().strip("\"'") for k in os.getenv("MISTRAL_API_KEY", "").split(",") if k.strip()]
+OPENROUTER_API_KEYS = [k.strip().strip("\"'") for k in os.getenv("OPENROUTER_API_KEY", "").split(",") if k.strip()]
+GEMINI_API_KEYS = [k.strip().strip("\"'") for k in os.getenv("GEMINI_API_KEY", "").split(",") if k.strip()]
 
 # --- Quotas, Caching & Security ---
-USER_DAILY_LIMIT = int(os.getenv("USER_DAILY_LIMIT", "45"))      # Signed-in LinkedIn user / 24h (office Wi-Fi safe!)
-GUEST_DAILY_LIMIT = int(os.getenv("GUEST_DAILY_LIMIT", "3"))     # Unsigned preview tries / IP / 24h
-IP_HOURLY_BURST = int(os.getenv("IP_HOURLY_BURST", "120"))       # High enough for 25 colleagues sharing 1 office IP
-MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", str(6 * 1024 * 1024)))  # 6 MB cap
-CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "86400")) # 24 hours
+USER_DAILY_LIMIT = int(os.getenv("USER_DAILY_LIMIT", "45"))
+GUEST_DAILY_LIMIT = int(os.getenv("GUEST_DAILY_LIMIT", "3"))
+IP_HOURLY_BURST = int(os.getenv("IP_HOURLY_BURST", "120"))
+MAX_BODY_BYTES = int(os.getenv("MAX_BODY_BYTES", str(6 * 1024 * 1024)))
+CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "86400"))
 CACHE_MAX_ENTRIES = int(os.getenv("CACHE_MAX_ENTRIES", "500"))
 MAX_JD_CHARS = 9000
+WATERFALL_TIME_BUDGET = 38.0  # Always finish cleanly before Render's proxy timeout
 
-# Active verified 2026 model pools per provider
+# Verified active 2026 model pools (fast & JSON-reliable first!)
+# Note: Cloudflare GPT-OSS models require /v1/responses, so /v1/chat/completions uses these models:
 CLOUDFLARE_MODELS = [
+    "@cf/meta/llama-4-scout-17b-16e-instruct",
     "@cf/google/gemma-4-26b-a4b-it",
     "@cf/qwen/qwen3.8-27b",
-    "@cf/openai/gpt-oss-120b",
-    "@cf/openai/gpt-oss-20b",
     "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "@cf/meta/llama-3.1-8b-instruct",
 ]
 CLOUDFLARE_VISION_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"
 
 GROQ_MODELS = [
-    "openai/gpt-oss-120b",
     "qwen/qwen3.8-27b",
+    "openai/gpt-oss-120b",
     "openai/gpt-oss-20b",
 ]
 
 MISTRAL_MODELS = [
     "mistral-small-latest",
-    "open-mistral-nemo",
 ]
 
 OPENROUTER_MODELS = [
@@ -79,17 +72,19 @@ OPENROUTER_MODELS = [
 GEMINI_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
-    "gemini-4-hydrogen",
+    "gemini-3.6-flash",
+    "gemini-3.1-flash-lite",
 ]
 
 SESSION_COOKIE = "hirepost_li_session"
 STATE_COOKIE = "hirepost_li_state"
 
 # ==============================================================================
-# IN-MEMORY STATE: ASYNC CLIENT, COOLDOWNS, CACHE, RATE LIMITS
+# IN-MEMORY STATE: ASYNC CLIENT, COOLDOWNS, DIAGNOSTICS, CACHE, RATE LIMITS
 # ==============================================================================
 http_client: httpx.AsyncClient | None = None
-_cooldowns: dict[str, float] = {}           # provider:model -> unix_ts until retry
+_cooldowns: dict[str, float] = {}
+_last_provider_errors: dict[str, str] = {}
 _jd_cache: OrderedDict[str, tuple[float, dict]] = OrderedDict()
 _user_hits: dict[str, list[float]] = defaultdict(list)
 _guest_hits: dict[str, list[float]] = defaultdict(list)
@@ -100,7 +95,7 @@ _ip_burst_hits: dict[str, list[float]] = defaultdict(list)
 async def lifespan(app: FastAPI):
     global http_client
     http_client = httpx.AsyncClient(
-        timeout=httpx.Timeout(connect=10.0, read=55.0, write=30.0, pool=10.0),
+        timeout=httpx.Timeout(connect=6.0, read=18.0, write=15.0, pool=6.0),
         limits=httpx.Limits(max_connections=100, max_keepalive_connections=25),
         http2=False,
     )
@@ -108,9 +103,8 @@ async def lifespan(app: FastAPI):
     await http_client.aclose()
 
 
-app = FastAPI(title="HirePost Studio v2 — Multi-User Cloud AI Poster", lifespan=lifespan)
+app = FastAPI(title="HirePost Studio v2.1 — Multi-User Cloud AI Poster", lifespan=lifespan)
 
-# Strict CORS when APP_BASE_URL is configured
 allowed_origins = [APP_BASE_URL] if APP_BASE_URL else ["*"]
 app.add_middleware(
     CORSMiddleware,
@@ -123,7 +117,6 @@ app.add_middleware(
 
 @app.middleware("http")
 async def security_and_size_middleware(request: Request, call_next):
-    # Enforce payload cap before reading body into RAM
     cl = request.headers.get("content-length")
     if cl and cl.isdigit() and int(cl) > MAX_BODY_BYTES:
         return JSONResponse(
@@ -204,7 +197,6 @@ def is_https_request(request: Request) -> bool:
 
 
 def verify_same_origin(request: Request):
-    """CSRF protection for cookie-authenticated POST endpoints."""
     origin = request.headers.get("origin") or request.headers.get("referer")
     if not origin:
         return
@@ -222,7 +214,7 @@ def get_client_ip(request: Request) -> str:
 
 
 # ==============================================================================
-# COOLDOWN & CACHE HELPERS
+# COOLDOWN, DIAGNOSTICS & CACHE HELPERS
 # ==============================================================================
 def is_in_cooldown(key: str) -> bool:
     until = _cooldowns.get(key, 0.0)
@@ -237,10 +229,20 @@ def mark_cooldown(key: str, seconds: int):
     _cooldowns[key] = time.time() + max(30, seconds)
 
 
-def parse_retry_after(resp: httpx.Response, default_sec: int = 600) -> int:
+def record_provider_error(key: str, status: int, detail: str):
+    short = re.sub(r"\s+", " ", (detail or "")).strip()[:160]
+    _last_provider_errors[key] = f"HTTP {status}: {short}" if short else f"HTTP {status}"
+    print(f"[AI FAIL] {key} -> {_last_provider_errors[key]}")
+
+
+def clear_provider_error(key: str):
+    _last_provider_errors.pop(key, None)
+
+
+def parse_retry_after(resp: httpx.Response, default_sec: int = 300) -> int:
     ra = resp.headers.get("retry-after", "").strip()
     if ra.isdigit():
-        return min(max(int(ra), 60), 3600)
+        return min(max(int(ra), 60), 1800)
     return default_sec
 
 
@@ -506,7 +508,6 @@ Final line: Exactly 6 CamelCase hashtags on one line starting with the company n
 
 def _extract_json_block(raw_text: str) -> str:
     s = (raw_text or "").strip()
-    # Remove thinking blocks if a reasoning model emits <think>...</think>
     s = re.sub(r"<think>.*?</think>", "", s, flags=re.DOTALL | re.IGNORECASE).strip()
     s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s, flags=re.IGNORECASE).strip()
     if s.startswith("{") and s.endswith("}"):
@@ -578,17 +579,34 @@ async def _call_openai_compat(
     else:
         user_content = user_text
 
-    payload = {
+    payload: dict = {
         "model": model,
         "messages": [
             {"role": "system", "content": system_text},
             {"role": "user", "content": user_content},
         ],
         "temperature": 0.35 if want_json else 0.6,
-        "max_tokens": 950,
     }
-    if want_json and provider_name in ("groq", "mistral", "cloudflare"):
-        payload["response_format"] = {"type": "json_object"}
+
+    # Provider-specific token & reasoning optimization so reasoning models NEVER truncate JSON
+    if provider_name == "groq":
+        payload["max_completion_tokens"] = 2200
+        if "qwen" in model.lower():
+            payload["reasoning_effort"] = "none"
+        elif "gpt-oss" in model.lower():
+            payload["reasoning_effort"] = "low"
+        if want_json:
+            payload["response_format"] = {"type": "json_object"}
+    elif provider_name == "mistral":
+        payload["max_tokens"] = 1800
+        if want_json:
+            payload["response_format"] = {"type": "json_object"}
+    elif provider_name == "cloudflare":
+        payload["max_tokens"] = 2200
+        # Omit response_format on Cloudflare to avoid 400 errors on models lacking strict json_object mode;
+        # prompt + _extract_json_block guarantees clean JSON extraction.
+    else:
+        payload["max_tokens"] = 1800
 
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -599,12 +617,27 @@ async def _call_openai_compat(
 
     try:
         res = await http_client.post(endpoint_url, headers=headers, json=payload)
-    except httpx.HTTPError:
-        mark_cooldown(cd_key, 90)
+    except httpx.HTTPError as exc:
+        record_provider_error(cd_key, 504, str(exc))
+        mark_cooldown(cd_key, 60)
         return None, 504
 
+    # If a provider rejected response_format or reasoning_effort with HTTP 400, retry once cleanly without them
+    if res.status_code == 400 and ("response_format" in payload or "reasoning_effort" in payload):
+        retry_payload = {k: v for k, v in payload.items() if k not in ("response_format", "reasoning_effort")}
+        try:
+            res = await http_client.post(endpoint_url, headers=headers, json=retry_payload)
+        except httpx.HTTPError as exc:
+            record_provider_error(cd_key, 504, str(exc))
+            mark_cooldown(cd_key, 60)
+            return None, 504
+
     if res.status_code == 200:
-        data = res.json()
+        try:
+            data = res.json()
+        except Exception:
+            record_provider_error(cd_key, 502, "Non-JSON response body")
+            return None, 502
         choices = data.get("choices") or []
         if choices:
             msg = choices[0].get("message") or {}
@@ -612,17 +645,20 @@ async def _call_openai_compat(
             if isinstance(content, list):
                 content = "".join(c.get("text", "") for c in content if isinstance(c, dict))
             if content.strip():
+                clear_provider_error(cd_key)
                 return content, 200
+        record_provider_error(cd_key, 502, "Empty completion content")
         return None, 502
 
+    record_provider_error(cd_key, res.status_code, res.text)
     if res.status_code == 429:
-        mark_cooldown(cd_key, parse_retry_after(res, 600))
+        mark_cooldown(cd_key, parse_retry_after(res, 300))
     elif res.status_code in (404, 410):
-        mark_cooldown(cd_key, 21600)  # 6h cooldown on deprecated/missing model
+        mark_cooldown(cd_key, 21600)
     elif res.status_code in (401, 403):
-        mark_cooldown(cd_key, 3600)
+        mark_cooldown(cd_key, 1800)
     elif res.status_code >= 500:
-        mark_cooldown(cd_key, 120)
+        mark_cooldown(cd_key, 90)
     return None, res.status_code
 
 
@@ -644,27 +680,31 @@ async def _call_gemini(
             headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
             json=body,
         )
-    except httpx.HTTPError:
+    except httpx.HTTPError as exc:
         if not is_user_key:
-            mark_cooldown(cd_key, 90)
+            record_provider_error(cd_key, 504, str(exc))
+            mark_cooldown(cd_key, 60)
         return None, 504
 
     if res.status_code == 200:
-        data = res.json()
         try:
+            data = res.json()
             text = data["candidates"][0]["content"]["parts"][0].get("text", "")
             if text.strip():
+                clear_provider_error(cd_key)
                 return text, 200
         except Exception:
+            record_provider_error(cd_key, 502, "Malformed Gemini JSON")
             return None, 502
 
     if not is_user_key:
+        record_provider_error(cd_key, res.status_code, res.text)
         if res.status_code == 429:
             mark_cooldown(cd_key, parse_retry_after(res, 900))
         elif res.status_code in (404, 410):
             mark_cooldown(cd_key, 21600)
         elif res.status_code >= 500:
-            mark_cooldown(cd_key, 120)
+            mark_cooldown(cd_key, 90)
     return None, res.status_code
 
 
@@ -677,12 +717,14 @@ def health():
     active_cds = {k: int(v - now) for k, v in _cooldowns.items() if v > now}
     return {
         "status": "ok",
-        "version": "2.0-scale",
+        "version": "2.1-scale",
+        "app_base_url": APP_BASE_URL or "(auto)",
         "oauth_configured": bool(LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET),
         "ai_configured": has_any_ai_provider(),
         "providers": active_providers_summary(),
         "cache_entries": len(_jd_cache),
         "active_cooldowns": active_cds,
+        "last_provider_errors": _last_provider_errors,
         "limits": {
             "signed_in_daily": USER_DAILY_LIMIT,
             "guest_daily": GUEST_DAILY_LIMIT,
@@ -705,10 +747,7 @@ def serve_frontend():
 @app.get("/auth/linkedin")
 def linkedin_login(request: Request):
     if not LINKEDIN_CLIENT_ID or not LINKEDIN_CLIENT_SECRET:
-        raise HTTPException(
-            status_code=503,
-            detail="LinkedIn OAuth is not configured on the server.",
-        )
+        raise HTTPException(status_code=503, detail="LinkedIn OAuth is not configured on the server.")
 
     state = secrets.token_urlsafe(24)
     redirect_uri = f"{get_base_url(request)}/auth/linkedin/callback"
@@ -850,13 +889,11 @@ async def ai_proxy(request: Request):
             detail="No AI providers configured on server. Add Cloudflare, Groq, Mistral, or Gemini keys in Render.",
         )
 
-    # --- Office-Wi-Fi-Friendly Per-User + Anti-Bot Rate Limiting ---
     sess = open_session(request.cookies.get(SESSION_COOKIE, ""))
     client_ip = get_client_ip(request)
     now = time.time()
 
     if not user_gemini_key:
-        # Global burst guard per IP (high enough for 25 colleagues sharing 1 office Wi-Fi)
         _ip_burst_hits[client_ip] = [t for t in _ip_burst_hits[client_ip] if now - t < 3600]
         if len(_ip_burst_hits[client_ip]) >= IP_HOURLY_BURST:
             raise HTTPException(status_code=429, detail="Network burst limit reached. Please try again in a few minutes.")
@@ -877,7 +914,6 @@ async def ai_proxy(request: Request):
                     detail=f"Free guest preview limit ({GUEST_DAILY_LIMIT}/day) reached. Click 'Sign in with LinkedIn' to unlock {USER_DAILY_LIMIT} free runs/day!",
                 )
 
-    # --- Extract Metadata & Normalize Prompt ---
     meta = body.pop("_meta", {}) or {}
     caption_style = meta.get("captionStyle", "executive")
     company_name = meta.get("companyName", "")
@@ -892,9 +928,8 @@ async def ai_proxy(request: Request):
     body["systemInstruction"] = {"parts": sys_parts}
     system_text = "\n\n".join(p.get("text", "") for p in sys_parts if p.get("text"))
 
-    # Inspect contents: text vs multimodal binary (image / scanned PDF)
     user_texts = []
-    inline_binary = None  # (mimeType, base64)
+    inline_binary = None
     for msg in body.get("contents", []):
         for part in msg.get("parts", []):
             if part.get("text"):
@@ -911,7 +946,7 @@ async def ai_proxy(request: Request):
 
     combined_user_text = "\n\n".join(user_texts)
 
-    # --- Step 0: Check SHA-256 Cache (Instant 0-token hit for repeated JDs) ---
+    # Step 0: SHA-256 Cache check
     cache_hash = None
     if not inline_binary and combined_user_text.strip():
         hasher = hashlib.sha256()
@@ -931,10 +966,10 @@ async def ai_proxy(request: Request):
         cached = cache_get(cache_hash)
         if cached:
             elapsed_ms = int((time.time() - started) * 1000)
-            return JSONResponse(
-                content=cached,
-                headers={"X-AI-Provider": f"cache ({elapsed_ms}ms)"},
-            )
+            return JSONResponse(content=cached, headers={"X-AI-Provider": f"cache ({elapsed_ms}ms)"})
+
+    def _time_left() -> bool:
+        return (time.time() - started) < WATERFALL_TIME_BUDGET
 
     def _record_usage():
         if user_gemini_key:
@@ -952,35 +987,34 @@ async def ai_proxy(request: Request):
         _record_usage()
         elapsed = round(time.time() - started, 1)
         print(f"[AI OK] provider={provider_label} latency={elapsed}s")
-        return JSONResponse(
-            content=resp_obj,
-            headers={"X-AI-Provider": f"{provider_label} • {elapsed}s"},
-        )
+        return JSONResponse(content=resp_obj, headers={"X-AI-Provider": f"{provider_label} • {elapsed}s"})
 
-    # --- Step 1: BYO Gemini Key Mode (User's own key in Brand Studio) ---
+    # Step 1: BYO Gemini Key
     if user_gemini_key:
         for model in GEMINI_MODELS:
-            raw, status = await _call_gemini(user_gemini_key, model, body, is_user_key=True)
+            if not _time_left():
+                break
+            raw, _ = await _call_gemini(user_gemini_key, model, body, is_user_key=True)
             if raw:
                 formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
                 if formatted:
                     return _wrap_success(formatted, f"Your Gemini ({model})")
         raise HTTPException(status_code=502, detail="Your personal Gemini API key returned an error or hit quota.")
 
-    # --- Step 2: Multimodal Route (Screenshots & Scanned Image-Only PDFs) ---
+    # Step 2: Multimodal Route (Screenshots & Scanned Image-Only PDFs)
     if inline_binary:
         mime, b64 = inline_binary
-        # 2A: Gemini (native PDF & image OCR)
         for ki, gkey in enumerate(GEMINI_API_KEYS):
             for model in GEMINI_MODELS:
+                if not _time_left():
+                    break
                 raw, _ = await _call_gemini(gkey, model, body, key_index=ki)
                 if raw:
                     formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
                     if formatted:
                         return _wrap_success(formatted, f"Gemini Vision ({model})")
 
-        # 2B: Cloudflare Llama-4 Scout Vision fallback (for PNG/JPG/WEBP screenshots)
-        if CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN and mime.startswith("image/"):
+        if CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN and mime.startswith("image/") and _time_left():
             cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions"
             raw, _ = await _call_openai_compat(
                 "cloudflare", cf_url, CLOUDFLARE_API_TOKEN, CLOUDFLARE_VISION_MODEL,
@@ -993,27 +1027,15 @@ async def ai_proxy(request: Request):
 
         raise HTTPException(
             status_code=429,
-            detail="Vision/OCR quota busy right now. Try uploading a text PDF/DOCX or pasting the JD text.",
+            detail="Vision/OCR providers busy right now. Try uploading a text PDF/DOCX or pasting the JD text.",
         )
 
-    # --- Step 3: High-Capacity Text Waterfall (Handles 500–1,000+ JDs/day free!) ---
-    # Tier 1: Cloudflare Workers AI (Primary: 10K neurons/day, 300 RPM, zero training)
-    if CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN:
-        cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions"
-        for model in CLOUDFLARE_MODELS:
-            raw, _ = await _call_openai_compat(
-                "cloudflare", cf_url, CLOUDFLARE_API_TOKEN, model,
-                system_text, combined_user_text, want_json
-            )
-            if raw:
-                formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
-                if formatted:
-                    short_m = model.split("/")[-1]
-                    return _wrap_success(formatted, f"Cloudflare AI ({short_m})")
-
-    # Tier 2: Groq (Ultra-fast flagship reasoning across 3 separate 200K TPD pools)
+    # Step 3: High-Capacity Text Waterfall (Fastest & Highest Capacity First)
+    # Tier 1: Groq (Sub-second speed, 3 separate 200K TPD pools)
     for gkey in GROQ_API_KEYS:
         for model in GROQ_MODELS:
+            if not _time_left():
+                break
             raw, _ = await _call_openai_compat(
                 "groq", "https://api.groq.com/openai/v1/chat/completions", gkey, model,
                 system_text, combined_user_text, want_json
@@ -1021,12 +1043,30 @@ async def ai_proxy(request: Request):
             if raw:
                 formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
                 if formatted:
-                    short_m = model.split("/")[-1]
-                    return _wrap_success(formatted, f"Groq ({short_m})")
+                    return _wrap_success(formatted, f"Groq ({model.split('/')[-1]})")
+                record_provider_error(f"groq:{model}", 422, "Output JSON parse failed")
 
-    # Tier 3: Mistral Experiment (High-volume prose overflow)
+    # Tier 2: Cloudflare Workers AI (10K neurons/day, 300 RPM, zero data training)
+    if CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN:
+        cf_url = f"https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions"
+        for model in CLOUDFLARE_MODELS:
+            if not _time_left():
+                break
+            raw, _ = await _call_openai_compat(
+                "cloudflare", cf_url, CLOUDFLARE_API_TOKEN, model,
+                system_text, combined_user_text, want_json
+            )
+            if raw:
+                formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
+                if formatted:
+                    return _wrap_success(formatted, f"Cloudflare AI ({model.split('/')[-1]})")
+                record_provider_error(f"cloudflare:{model}", 422, "Output JSON parse failed")
+
+    # Tier 3: Mistral Experiment
     for mkey in MISTRAL_API_KEYS:
         for model in MISTRAL_MODELS:
+            if not _time_left():
+                break
             raw, _ = await _call_openai_compat(
                 "mistral", "https://api.mistral.ai/v1/chat/completions", mkey, model,
                 system_text, combined_user_text, want_json
@@ -1035,10 +1075,13 @@ async def ai_proxy(request: Request):
                 formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
                 if formatted:
                     return _wrap_success(formatted, f"Mistral ({model})")
+                record_provider_error(f"mistral:{model}", 422, "Output JSON parse failed")
 
     # Tier 4: OpenRouter Free Tier
     for okey in OPENROUTER_API_KEYS:
         for model in OPENROUTER_MODELS:
+            if not _time_left():
+                break
             raw, _ = await _call_openai_compat(
                 "openrouter", "https://openrouter.ai/api/v1/chat/completions", okey, model,
                 system_text, combined_user_text, want_json,
@@ -1048,19 +1091,23 @@ async def ai_proxy(request: Request):
                 formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
                 if formatted:
                     return _wrap_success(formatted, "OpenRouter Free")
+                record_provider_error(f"openrouter:{model}", 422, "Output JSON parse failed")
 
-    # Tier 5: Gemini Text Fallback (Last resort to preserve Gemini quota for screenshots)
+    # Tier 5: Gemini Text Fallback
     for ki, gkey in enumerate(GEMINI_API_KEYS):
         for model in GEMINI_MODELS:
+            if not _time_left():
+                break
             raw, _ = await _call_gemini(gkey, model, body, key_index=ki)
             if raw:
                 formatted = _postprocess_model_output(raw, want_json, caption_style, company_name, recruiter_email, meta)
                 if formatted:
                     return _wrap_success(formatted, f"Gemini ({model})")
 
+    summary = ", ".join(f"{k}={v.split(':')[0]}" for k, v in list(_last_provider_errors.items())[:4])
     raise HTTPException(
-        status_code=429,
-        detail="All configured free AI providers are temporarily busy. Wait 1 minute or add a personal Gemini key in Brand Studio.",
+        status_code=503,
+        detail=f"AI providers failed ({summary or 'timeout'}). Open /health to inspect exact key errors.",
     )
 
 
