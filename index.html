@@ -35,17 +35,20 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 class="font-display font-extrabold text-base sm:text-lg tracking-tight truncate">HirePost Studio</h1>
-            <span class="hidden sm:inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-emerald-300 border border-emerald-400/20">v2 Cloud Scale</span>
+            <span class="hidden sm:inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-emerald-300 border border-emerald-400/20">v3 AI Suite</span>
           </div>
           <p id="headerSubtext" class="text-[11px] text-slate-300 truncate">Dynamic AI Hiring Posters & LinkedIn Auto-Publisher</p>
         </div>
       </div>
 
-      <!-- TABS -->
+      <!-- TABS + STUDIO SWITCHER -->
       <nav class="hidden md:flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
-        <button data-tab="create" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">Create Post</button>
-        <button data-tab="brand" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">Brand Studio</button>
-        <button data-tab="history" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+        <button data-tab="create" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Hiring Posts</button>
+        <a href="/brand" class="px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 border border-emerald-400/25 transition flex items-center gap-1.5" title="Open AI Employer Branding Studio">
+          <span>✦ Employer Brand Studio</span>
+        </a>
+        <button data-tab="brand" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Brand Kit</button>
+        <button data-tab="history" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
           History <span id="historyCount" class="px-1.5 py-0.2 rounded-full text-[10px] bg-white/15">0</span>
         </button>
       </nav>
@@ -69,8 +72,9 @@
 
     <!-- MOBILE TABS -->
     <div class="md:hidden flex border-t border-white/10 px-3 py-1.5 gap-1 bg-[#0D1C33]">
-      <button data-tab="create" class="tab-btn flex-1 py-1.5 rounded-lg text-xs font-semibold">Create Post</button>
-      <button data-tab="brand" class="tab-btn flex-1 py-1.5 rounded-lg text-xs font-semibold">Brand Studio</button>
+      <button data-tab="create" class="tab-btn flex-1 py-1.5 rounded-lg text-xs font-semibold">Hiring</button>
+      <a href="/brand" class="flex-1 py-1.5 rounded-lg text-xs font-bold text-center text-emerald-300 bg-emerald-500/15 border border-emerald-400/25">✦ Brand Studio</a>
+      <button data-tab="brand" class="tab-btn flex-1 py-1.5 rounded-lg text-xs font-semibold">Brand Kit</button>
       <button data-tab="history" class="tab-btn flex-1 py-1.5 rounded-lg text-xs font-semibold">History</button>
     </div>
   </header>

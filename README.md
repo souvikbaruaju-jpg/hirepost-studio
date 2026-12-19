@@ -1,14 +1,15 @@
-# HirePost Studio v2 — High-Scale Free Cloud AI Poster & Auto-Publisher
+# HirePost & BrandPulse Suite (v3.0 Unified AI Cloud)
 
-## Key v2 Upgrades
-- True async concurrency (`httpx.AsyncClient`) for 20-30 simultaneous users
-- 5-tier free AI waterfall with automatic 429/410 cooldowns:
-  1. Cloudflare Workers AI (`@cf/google/gemma-4-26b-a4b-it`, `@cf/qwen/qwen3.8-27b`, `@cf/openai/gpt-oss-120b`)
-  2. Groq (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`)
-  3. Mistral (`mistral-small-latest`)
-  4. OpenRouter Free (`openrouter/free`)
-  5. Google Gemini (`gemini-3.5-flash-lite`, `gemini-3.8-flash`) — reserved for screenshots & scanned PDFs
-- Browser-side PDF text extraction (`pdf.js`) so 95% of PDFs run on the high-capacity text waterfall
-- SHA-256 24h JD cache (0 tokens on repeat runs)
-- Office-Wi-Fi-safe per-user daily limits (45/day signed-in LinkedIn user, 3/day guest preview)
-- Strict CORS, CSRF origin verification, 6 MB upload guard, and security headers
+Two complete HR & Employer Branding studios running on one ₹0 cloud server, sharing LinkedIn OAuth, your 5-tier free AI waterfall, and your Brand Kit:
+
+1. **Hiring Studio (`/`)**: AI JD parser (PDF/DOCX/Images), 8 rotating hiring poster designs, Unicode-bold captions, clickable company mentions, and 1-click LinkedIn publishing.
+2. **Employer Brand Studio (`/brand`)**:
+   - **AI LinkedIn PDF Carousel Builder** (4–7 branded slides, inline editing, 4 rotating themes, multi-page PDF download + direct LinkedIn document publish)
+   - **People & Milestone Factory** (New Joiners, Work Anniversaries, Promotions, Awards, Farewells with headshot framing + LinkedIn & MS Teams push)
+   - **Event Photo-to-Story (Vision AI)** (Upload event/townhall/CSR photo -> Vision AI writes story + frames branded showcase poster)
+   - **30-Day AI Employer Branding Calendar** (12-post monthly plan -> Excel CSV export + 1-click launch into Carousel or Advocacy)
+   - **Employee Advocacy Hub** (1 update -> 3 voices: CXO, Hiring Manager, Peer + shareable team campaign links with "Rewrite in My Own Voice")
+   - **Glassdoor / AmbitionBox Review Copilot** (Empathetic, non-defensive official replies + internal HR theme tags)
+
+## Upgrade Your Existing Render Deployment
+Upload all files in this folder to `github.com/souvikbaruaju-jpg/hirepost-studio` and commit to `main`. Zero new environment variables required — Render automatically redeploys with both `/` (Hiring) and `/brand` (Employer Branding).

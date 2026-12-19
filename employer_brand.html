@@ -1,0 +1,1922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BrandPulse Studio — Automated AI Employer Branding Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: #F4F6FA; color: #0F172A; }
+    .font-display { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
+    canvas.preview-canvas { width: 100%; height: auto; border-radius: 14px; box-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.24); }
+    .toast-enter { animation: slideUp 0.25s ease-out; }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="sticky top-0 z-40 bg-[#0A1628] text-white border-b border-white/10 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div id="headerBrandMark" class="w-10 h-10 rounded-xl flex items-center justify-center font-display font-extrabold text-sm shadow-inner shrink-0" style="background:#C1D500;color:#0A2241;">BP</div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="font-display font-extrabold text-base sm:text-lg tracking-tight truncate">BrandPulse Studio</h1>
+            <span class="hidden sm:inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">AI Employer Brand</span>
+          </div>
+          <p id="headerSubtext" class="text-[11px] text-slate-300 truncate">Carousels • People Spotlights • Photo Stories • Calendar • Advocacy</p>
+        </div>
+      </div>
+
+      <!-- SUITE SWITCHER + BRAND KIT -->
+      <div class="flex items-center gap-2 shrink-0">
+        <a id="linkHiringStudio" href="/" class="hidden items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 transition">
+          <span>← Hiring Studio</span>
+        </a>
+        <button data-tab="brandkit" class="nav-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 transition">
+          Brand Kit & Teams
+        </button>
+
+        <!-- LINKEDIN OAUTH -->
+        <a href="/auth/linkedin?next=/brand" id="btnSignInLinkedIn" class="inline-flex items-center gap-2 bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow transition">
+          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>
+          <span class="hidden sm:inline">Sign in with LinkedIn</span>
+          <span class="sm:hidden">Sign in</span>
+        </a>
+        <div id="userChip" class="hidden items-center gap-2 bg-white/10 border border-white/15 pl-1.5 pr-2.5 py-1 rounded-full">
+          <img id="userAvatar" src="" alt="Profile" class="w-7 h-7 rounded-full object-cover bg-slate-700" />
+          <div class="hidden sm:block leading-tight">
+            <div id="userName" class="text-xs font-bold text-white max-w-[120px] truncate"></div>
+            <div class="text-[10px] text-emerald-300 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span>Ready</div>
+          </div>
+          <button id="btnLogout" class="ml-1 text-[11px] text-slate-300 hover:text-white px-1.5 py-0.5 rounded hover:bg-white/10">Sign out</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6-MODULE SUB-NAVIGATION BAR -->
+    <div class="bg-[#0F1F38] border-t border-white/10">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button data-tab="carousel" class="nav-tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-bold transition">1. PDF Carousels</button>
+          <button data-tab="milestone" class="nav-tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-bold transition">2. People & Milestones</button>
+          <button data-tab="event" class="nav-tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-bold transition">3. Photo-to-Story (Vision)</button>
+          <button data-tab="calendar" class="nav-tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-bold transition">4. 30-Day Calendar</button>
+          <button data-tab="advocacy" class="nav-tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-bold transition">5. Employee Advocacy</button>
+          <button data-tab="reviews" class="nav-tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-bold transition">6. Review Copilot</button>
+        </div>
+        <div id="quotaPill" class="hidden lg:flex items-center gap-1.5 text-[11px] text-slate-300 shrink-0"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- SHARED EMPLOYEE ADVOCACY CAMPAIGN BANNER (shown when opened via ?advocacy=... link) -->
+  <div id="advocacyBanner" class="hidden bg-gradient-to-r from-[#0A66C2] to-indigo-700 text-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded-full bg-white/20 font-bold uppercase text-[10px]">Team Advocacy Campaign</span>
+        <span id="advocacyBannerText" class="font-semibold">A colleague shared an employer brand update with you — click "Rewrite in My Own Voice" to personalize and post!</span>
+      </div>
+      <button id="btnCloseAdvBanner" class="text-white/80 hover:text-white font-bold">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- ====================================================================== -->
+    <!-- TAB 1: AI LINKEDIN PDF CAROUSEL BUILDER                                -->
+    <!-- ====================================================================== -->
+    <section id="tab-carousel" class="eb-panel grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-5 space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">AI LinkedIn PDF Carousel</h2>
+              <p class="text-xs text-slate-500">Multi-slide PDF decks get 2–3x higher LinkedIn reach for culture & EVP storytelling.</p>
+            </div>
+            <button id="btnSampleCarousel" class="text-xs font-semibold text-[#0A66C2] hover:underline shrink-0">Sample</button>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Carousel Topic / Headline Idea *</label>
+            <input id="cTopic" type="text" placeholder="e.g., 5 Ways Frontline Safety Leaders Build Trust Across 200+ Sites" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-medium focus:ring-2 focus:ring-[#0A66C2] focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Raw Notes, Metrics, or Story Points (Optional)</label>
+            <textarea id="cNotes" rows="3" placeholder="Paste rough bullets, initiatives, numbers, or leadership quotes..." class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs focus:ring-2 focus:ring-[#0A66C2] focus:outline-none"></textarea>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Slide Count</label>
+              <select id="cSlideCount" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white">
+                <option value="4">4 Slides (Crisp)</option>
+                <option value="5" selected>5 Slides (Sweet Spot)</option>
+                <option value="6">6 Slides (Deep Dive)</option>
+                <option value="7">7 Slides (Playbook)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Brand Tone</label>
+              <select id="cTone" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white">
+                <option value="Warm, authentic, executive">Executive & Authentic</option>
+                <option value="Human, proud, storytelling">Human Storytelling</option>
+                <option value="Bold, insightful, data-backed">Data-Backed Insight</option>
+              </select>
+            </div>
+          </div>
+
+          <button id="btnGenCarousel" class="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-3 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+            <span id="cSpinner" class="hidden w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+            <span id="cBtnText">Generate Full Carousel & Caption with AI</span>
+          </button>
+          <p id="cProviderNote" class="text-[11px] text-slate-400"></p>
+        </div>
+
+        <!-- INLINE SLIDE EDITOR -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-xs uppercase tracking-wider text-slate-700">Edit Active Slide (<span id="cSlideIndexLabel">1 / 5</span>)</h3>
+            <div class="flex items-center gap-1.5">
+              <button id="btnSlidePrev" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold hover:bg-slate-50">← Prev</button>
+              <button id="btnSlideNext" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold hover:bg-slate-50">Next →</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Kicker Label</label>
+              <input id="csKicker" type="text" class="slide-edit w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Highlight Metric / Pill</label>
+              <input id="csStat" type="text" class="slide-edit w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Slide Headline</label>
+            <input id="csHeadline" type="text" class="slide-edit w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Slide Body Copy</label>
+            <textarea id="csBody" rows="3" class="slide-edit w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: LIVE CAROUSEL STAGE + EXPORT + PUBLISH -->
+      <div class="lg:col-span-7 space-y-5 lg:sticky lg:top-32">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">Live Carousel Preview (1080×1350 PDF)</h2>
+              <p id="cThemeMeta" class="text-[11px] text-slate-500">Executive Dark Deck • Slide 1 of 5</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnShuffleCarouselTheme" class="bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-xs font-bold px-3 py-2 rounded-xl transition">🎲 Switch Theme</button>
+              <button id="btnDownloadCarouselPdf" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition">Download PDF Carousel</button>
+            </div>
+          </div>
+
+          <div id="cSlidePills" class="flex flex-wrap gap-1.5 mb-3"></div>
+
+          <div class="bg-slate-100 rounded-2xl p-3 sm:p-4 flex justify-center">
+            <div class="w-full max-w-[430px]">
+              <canvas id="carouselCanvas" class="preview-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-xs uppercase tracking-wider text-slate-800">LinkedIn Carousel Caption</h3>
+            <button id="btnCopyCarouselCaption" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800">Copy Caption</button>
+          </div>
+          <textarea id="cCaption" rows="6" placeholder="Companion LinkedIn post will appear here..." class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs leading-relaxed"></textarea>
+          <div id="cPublishFeedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-medium"></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="cVisibility" class="text-xs font-semibold border border-slate-200 rounded-xl px-3 py-2.5 bg-white">
+              <option value="PUBLIC">Public</option>
+              <option value="CONNECTIONS">Connections Only</option>
+            </select>
+            <button id="btnPublishCarousel" class="flex-1 bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+              <span id="cPubSpin" class="hidden w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+              <span>Publish PDF Carousel to LinkedIn</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 2: PEOPLE & MILESTONE FACTORY                                      -->
+    <!-- ====================================================================== -->
+    <section id="tab-milestone" class="eb-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-5 space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">People & Milestone Card Factory</h2>
+              <p class="text-xs text-slate-500">New Joiners, Work Anniversaries, Promotions, Awards & Farewells in seconds.</p>
+            </div>
+            <button id="btnSampleMilestone" class="text-xs font-semibold text-[#0A66C2] hover:underline">Sample</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Occasion</label>
+              <select id="mOccasion" class="m-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white font-semibold">
+                <option>New Joiner Welcome</option>
+                <option>Work Anniversary</option>
+                <option>Promotion & Elevation</option>
+                <option>Employee of the Month / Award</option>
+                <option>Farewell & Gratitude</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Milestone / Badge Text</label>
+              <input id="mBadge" type="text" placeholder="e.g., WELCOME ABOARD / 5 YEARS" class="m-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Employee Full Name *</label>
+              <input id="mName" type="text" placeholder="e.g., Ananya Sharma" class="m-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Role / Designation</label>
+              <input id="mRole" type="text" placeholder="e.g., Regional Operations Lead" class="m-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Department / Site / Location</label>
+              <input id="mDept" type="text" placeholder="e.g., Integrated Facilities • Delhi NCR" class="m-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Employee Headshot / Photo (Optional — auto-cropped cleanly)</label>
+            <div class="flex items-center gap-3">
+              <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3.5 py-2 rounded-xl transition">
+                <input id="mPhotoInput" type="file" accept="image/*" class="hidden" />
+                Upload Photo
+              </label>
+              <button id="btnClearMPhoto" class="hidden text-xs font-semibold text-rose-600 hover:underline">Remove</button>
+              <span id="mPhotoStatus" class="text-[11px] text-slate-400">Uses crisp initials avatar if empty</span>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">2–3 Quick Facts, Achievements, or Quote</label>
+            <textarea id="mFacts" rows="3" placeholder="e.g., Led zero-LTI safety transformation across 14 sites; mentored 30+ supervisors; passionate about sustainable ops." class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"></textarea>
+          </div>
+
+          <button id="btnGenMilestone" class="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-3 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+            <span id="mSpinner" class="hidden w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+            <span>AI Write Spotlight & Refresh Card</span>
+          </button>
+
+          <div class="pt-2 border-t border-slate-100 space-y-2.5">
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Card Headline (Live Edit)</label>
+              <input id="mHeadline" type="text" class="m-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold" placeholder="Celebrating Excellence & Leadership" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Card Appreciation Quote (Live Edit)</label>
+              <textarea id="mQuote" rows="2" class="m-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" placeholder="Thank you for setting the benchmark for care, ownership, and operational excellence every single day."></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 space-y-5 lg:sticky lg:top-32">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">Celebration Card Preview</h2>
+              <p id="mStyleMeta" class="text-[11px] text-slate-500">Executive Spotlight</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnShuffleMilestone" class="bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-xs font-bold px-3 py-2 rounded-xl">🎲 Fresh Card Style</button>
+              <button id="btnDownloadMilestone" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl">Download PNG</button>
+            </div>
+          </div>
+          <div class="bg-slate-100 rounded-2xl p-3 sm:p-4 flex justify-center">
+            <div class="w-full max-w-[430px]">
+              <canvas id="milestoneCanvas" class="preview-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-xs uppercase tracking-wider text-slate-800">Spotlight Caption</h3>
+            <button id="btnCopyMilestoneCaption" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200">Copy</button>
+          </div>
+          <textarea id="mCaption" rows="6" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs leading-relaxed"></textarea>
+          <div id="mPubFeedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-medium"></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="mVisibility" class="text-xs font-semibold border border-slate-200 rounded-xl px-3 py-2.5 bg-white">
+              <option value="PUBLIC">Public</option>
+              <option value="CONNECTIONS">Connections Only</option>
+            </select>
+            <button id="btnPublishMilestone" class="flex-1 bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold py-2.5 px-4 rounded-xl transition">Publish to LinkedIn</button>
+            <button id="btnTeamsMilestone" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 px-3.5 rounded-xl transition">Send to MS Teams</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 3: EVENT PHOTO-TO-STORY (VISION AI)                                -->
+    <!-- ====================================================================== -->
+    <section id="tab-event" class="eb-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-5 space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-3.5">
+          <div>
+            <h2 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">Event & Photo-to-Story (Vision AI)</h2>
+            <p class="text-xs text-slate-500">Drop a raw townhall, CSR, safety drill, or festival photo — Vision AI reads the moment, frames it, and writes an authentic story.</p>
+          </div>
+
+          <label id="eDropZone" class="block border-2 border-dashed border-slate-300 rounded-xl p-5 text-center cursor-pointer hover:border-[#0A66C2] hover:bg-slate-50 transition">
+            <input id="ePhotoInput" type="file" accept="image/*" class="hidden" />
+            <p class="text-xs font-bold text-slate-800">Click to upload Event / Culture Photo (JPG / PNG / WEBP)</p>
+            <p id="ePhotoLabel" class="text-[11px] text-slate-400 mt-1">No photo uploaded yet</p>
+          </label>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Event / Moment Title</label>
+              <input id="eTitle" type="text" placeholder="e.g., Annual Safety Week Kickoff" class="e-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Location / Date</label>
+              <input id="eLocation" type="text" placeholder="e.g., Noida Head Office • Dec 2026" class="e-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Quick Context (What made this moment special?)</label>
+            <textarea id="eContext" rows="3" placeholder="e.g., 120+ site supervisors joined our hands-on sustainability and safety leadership workshop..." class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"></textarea>
+          </div>
+
+          <button id="btnGenEvent" class="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-3 px-4 rounded-xl transition flex items-center justify-center gap-2">
+            <span id="eSpinner" class="hidden w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+            <span>Analyze Photo & Generate Culture Story</span>
+          </button>
+
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <input id="eBadge" type="text" placeholder="Badge (e.g. CULTURE IN ACTION)" class="e-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+            <input id="eHeadline" type="text" placeholder="Poster Headline (Live Edit)" class="e-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold" />
+            <input id="eSubheadline" type="text" placeholder="Poster Subheadline (Live Edit)" class="e-sync w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 space-y-5 lg:sticky lg:top-32">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">Branded Photo Story Poster</h2>
+              <p id="eStyleMeta" class="text-[11px] text-slate-500">Full-Bleed Editorial Overlay</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnShuffleEvent" class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-xs font-bold px-3 py-2 rounded-xl">🎲 Fresh Frame</button>
+              <button id="btnDownloadEvent" class="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl">Download PNG</button>
+            </div>
+          </div>
+          <div class="bg-slate-100 rounded-2xl p-3 sm:p-4 flex justify-center">
+            <div class="w-full max-w-[430px]">
+              <canvas id="eventCanvas" class="preview-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-xs uppercase tracking-wider text-slate-800">Culture Story Caption</h3>
+            <button id="btnCopyEventCaption" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200">Copy</button>
+          </div>
+          <textarea id="eCaption" rows="6" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs leading-relaxed"></textarea>
+          <div id="ePubFeedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-medium"></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="eVisibility" class="text-xs font-semibold border border-slate-200 rounded-xl px-3 py-2.5 bg-white">
+              <option value="PUBLIC">Public</option>
+              <option value="CONNECTIONS">Connections Only</option>
+            </select>
+            <button id="btnPublishEvent" class="flex-1 bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold py-2.5 px-4 rounded-xl">Publish to LinkedIn</button>
+            <button id="btnTeamsEvent" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 px-3.5 rounded-xl">Send to MS Teams</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 4: 30-DAY AI EMPLOYER BRANDING CALENDAR                            -->
+    <!-- ====================================================================== -->
+    <section id="tab-calendar" class="eb-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">30-Day AI Employer Branding Calendar (12 Posts)</h2>
+            <p class="text-xs text-slate-500">Generates a full month of non-repetitive EVP content — export to Excel CSV or launch any row directly into the Carousel or Advocacy Studio.</p>
+          </div>
+          <button id="btnExportCalendarCsv" class="hidden bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl">Export Excel CSV</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Target Month</label>
+            <input id="calMonth" type="text" value="January 2027" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Region / Context</label>
+            <input id="calRegion" type="text" value="India (Republic Day, New Year goals)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Core EVP / Culture Pillars</label>
+            <input id="calPillars" type="text" value="People First, Operational Excellence & Safety, Career Growth, Diversity & Inclusion" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+          </div>
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center gap-3">
+          <button id="btnGenCalendar" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-2.5 px-5 rounded-xl flex items-center gap-2">
+            <span id="calSpinner" class="hidden w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+            <span>Generate 30-Day Calendar with AI</span>
+          </button>
+          <span id="calProviderNote" class="text-[11px] text-slate-400"></span>
+        </div>
+      </div>
+
+      <div id="calendarTableWrap" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="p-8 text-center text-xs text-slate-400">Click "Generate 30-Day Calendar with AI" above to build your 12-post monthly plan.</div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 5: EMPLOYEE ADVOCACY & LEADER GHOSTWRITER HUB                      -->
+    <!-- ====================================================================== -->
+    <section id="tab-advocacy" class="eb-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">Employee Advocacy & 3-Voice Rewriter</h2>
+            <p class="text-xs text-slate-500">Turn 1 company milestone into 3 authentic perspectives + generate a 1-click Shareable Campaign Link so colleagues rewrite in their own voice and post to LinkedIn.</p>
+          </div>
+          <button id="btnSampleAdvocacy" class="text-xs font-semibold text-[#0A66C2] hover:underline">Load Sample Update</button>
+        </div>
+
+        <textarea id="advInput" rows="4" placeholder="Paste any company win, award, client milestone, new policy, CSR drive, or townhall highlight..." class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs focus:ring-2 focus:ring-[#0A66C2] focus:outline-none"></textarea>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnGenAdvocacy" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-2.5 px-5 rounded-xl flex items-center gap-2">
+            <span id="advSpinner" class="hidden w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+            <span>Generate 3 Distinct Voices</span>
+          </button>
+          <button id="btnRewriteMyVoice" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 px-4 rounded-xl">✨ Rewrite in My Own Fresh Voice</button>
+          <button id="btnCopyShareLink" class="ml-auto border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold py-2.5 px-4 rounded-xl">🔗 Copy Shareable Team Link</button>
+        </div>
+      </div>
+
+      <!-- 3 VOICE CARDS -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-900 text-white">CXO / Executive Voice</span>
+            <button data-copy="advCxo" class="btn-adv-copy text-xs font-bold text-slate-600 hover:text-slate-900">Copy</button>
+          </div>
+          <textarea id="advCxo" rows="10" placeholder="Strategic leadership perspective..." class="w-full flex-1 rounded-xl border border-slate-200 p-3 text-xs leading-relaxed"></textarea>
+          <button data-pub="advCxo" class="btn-adv-pub w-full bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold py-2.5 rounded-xl">Publish This to My LinkedIn</button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800">Hiring Manager Voice</span>
+            <button data-copy="advManager" class="btn-adv-copy text-xs font-bold text-slate-600 hover:text-slate-900">Copy</button>
+          </div>
+          <textarea id="advManager" rows="10" placeholder="Team pride & craft perspective..." class="w-full flex-1 rounded-xl border border-slate-200 p-3 text-xs leading-relaxed"></textarea>
+          <button data-pub="advManager" class="btn-adv-pub w-full bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold py-2.5 rounded-xl">Publish This to My LinkedIn</button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Employee Peer Voice</span>
+            <button data-copy="advEmployee" class="btn-adv-copy text-xs font-bold text-slate-600 hover:text-slate-900">Copy</button>
+          </div>
+          <textarea id="advEmployee" rows="10" placeholder="Warm personal & peer perspective..." class="w-full flex-1 rounded-xl border border-slate-200 p-3 text-xs leading-relaxed"></textarea>
+          <button data-pub="advEmployee" class="btn-adv-pub w-full bg-[#0A66C2] hover:bg-[#004182] text-white text-xs font-bold py-2.5 rounded-xl">Publish This to My LinkedIn</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 6: GLASSDOOR / AMBITIONBOX REVIEW RESPONSE COPILOT                 -->
+    <!-- ====================================================================== -->
+    <section id="tab-reviews" class="eb-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
+        <div>
+          <h2 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">Glassdoor & AmbitionBox Review Copilot</h2>
+          <p class="text-xs text-slate-500">Drafts grounded, non-defensive employer replies and tags internal HR themes for action.</p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Platform</label>
+            <select id="rPlatform" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white">
+              <option>AmbitionBox</option>
+              <option>Glassdoor</option>
+              <option>LinkedIn Comment</option>
+              <option>Google Reviews</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Rating</label>
+            <select id="rRating" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white">
+              <option>5/5 Stars</option>
+              <option>4/5 Stars</option>
+              <option selected>3/5 Stars</option>
+              <option>2/5 Stars</option>
+              <option>1/5 Stars</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">HR Contact Email</label>
+            <input id="rEmail" type="email" placeholder="hr@company.com" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Paste Employee / Candidate Review *</label>
+          <textarea id="rText" rows="7" placeholder="Paste the full review text (Pros, Cons, Advice to Management)..." class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs"></textarea>
+        </div>
+
+        <button id="btnGenReview" class="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2">
+          <span id="rSpinner" class="hidden w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+          <span>Draft Brand-Safe Reply & Extract HR Themes</span>
+        </button>
+      </div>
+
+      <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-display font-bold text-sm uppercase tracking-wider text-slate-800">Recommended Official Reply</h3>
+          <button id="btnCopyReviewReply" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200">Copy Reply</button>
+        </div>
+        <textarea id="rReplyOut" rows="9" placeholder="Your empathetic, non-defensive employer reply will appear here..." class="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-xs leading-relaxed"></textarea>
+
+        <div id="rInsightsBox" class="hidden rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Internal HR Insights</span>
+            <span id="rSentimentBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800"></span>
+          </div>
+          <div id="rThemesBar" class="flex flex-wrap gap-1.5"></div>
+          <p class="text-xs text-slate-700"><strong>Suggested HR Action:</strong> <span id="rActionText"></span></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================== -->
+    <!-- TAB 7: SHARED BRAND KIT & MS TEAMS WEBHOOK SETUP                       -->
+    <!-- ====================================================================== -->
+    <section id="tab-brandkit" class="eb-panel hidden max-w-4xl mx-auto">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="font-display font-extrabold text-lg text-slate-900">Brand Kit & MS Teams Integration</h2>
+            <p class="text-xs text-slate-500">Synced automatically with HirePost Studio in your browser — configure once, reuse across all Hiring & Employer Branding tools.</p>
+          </div>
+          <button id="btnApplyEfsPreset" class="text-xs font-bold px-3.5 py-2 rounded-xl bg-[#0A2241] text-[#C1D500] hover:opacity-95">
+            Load EFS Official Preset
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Company Name</label>
+              <input id="bkCompanyName" type="text" class="bk-input w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-medium" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Company Tagline</label>
+              <input id="bkTagline" type="text" class="bk-input w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">LinkedIn Company Numeric ID (Clickable Blue Tag)</label>
+              <input id="bkOrgId" type="text" placeholder="e.g., 2629703" class="bk-input w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Microsoft Teams / Power Automate Webhook URL (Optional)</label>
+              <input id="bkTeamsWebhook" type="url" placeholder="https://...logic.azure.com/... or ...webhook.office.com/..." class="bk-input w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-mono" />
+              <p class="text-[11px] text-slate-400 mt-1">Used by the "Send to MS Teams" buttons in People Milestones & Photo Stories.</p>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <label class="block text-xs font-semibold text-slate-700">Company Logo</label>
+            <div class="flex items-center gap-3">
+              <div class="w-36 h-20 rounded-xl border border-slate-200 bg-white flex items-center justify-center p-2">
+                <img id="bkLogoPreview" class="max-h-14 max-w-full object-contain hidden" alt="Logo" />
+                <span id="bkLogoEmpty" class="text-[11px] font-bold text-slate-400">Monogram</span>
+              </div>
+              <div class="flex flex-col gap-2">
+                <label class="cursor-pointer bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl text-center">
+                  <input id="bkLogoInput" type="file" accept="image/*" class="hidden" />
+                  Upload Logo
+                </label>
+                <button id="btnBkResetLogo" class="text-xs font-semibold text-rose-600 hover:underline text-left">Reset Logo</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer">
+                <input id="bkPrimary" type="color" class="w-7 h-7 rounded border-0 cursor-pointer" />
+                <span class="text-[11px] font-bold">Primary</span>
+              </label>
+              <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer">
+                <input id="bkAccent" type="color" class="w-7 h-7 rounded border-0 cursor-pointer" />
+                <span class="text-[11px] font-bold">Accent</span>
+              </label>
+              <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer">
+                <input id="bkNeutral" type="color" class="w-7 h-7 rounded border-0 cursor-pointer" />
+                <span class="text-[11px] font-bold">Muted</span>
+              </label>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Optional: Personal Gemini API Key</label>
+              <input id="bkUserGeminiKey" type="password" placeholder="Leave blank to use server's shared 5-tier free AI pool" class="bk-input w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-mono" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toastRoot" class="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm"></div>
+
+  <script>
+    // =========================================================================
+    // SHARED BRAND STORAGE (100% synced with HirePost Studio's hirepost_brand_v2)
+    // =========================================================================
+    const DEFAULT_BRAND = {
+      companyName: 'Your Company',
+      tagline: 'People • Culture • Impact',
+      orgId: '',
+      defaultEmail: '',
+      primary: '#0F172A',
+      accent: '#38BDF8',
+      neutral: '#64748B',
+      logoDataUrl: '',
+      useEfsVector: false,
+      logoWhitePill: true,
+      userGeminiKey: '',
+      teamsWebhook: '',
+    };
+
+    function loadJSON(key, fb) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? Object.assign({}, fb, JSON.parse(raw)) : { ...fb };
+      } catch { return { ...fb }; }
+    }
+    function saveJSON(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} }
+
+    let brand = loadJSON('hirepost_brand_v2', DEFAULT_BRAND);
+    let authUser = { authenticated: false, oauth_configured: false, has_hiring_studio: false };
+    let loadedLogoImg = null;
+    let milestonePhotoImg = null;
+    let eventPhotoImg = null;
+    let eventPhotoBase64 = '';
+    let eventPhotoMime = 'image/jpeg';
+
+    // Carousel state
+    const CAROUSEL_THEMES = [
+      { id: 'dark', name: 'Executive Dark Deck' },
+      { id: 'editorial', name: 'Editorial White Deck' },
+      { id: 'accent', name: 'Bold Accent Split Deck' },
+      { id: 'swiss', name: 'Minimal Swiss Grid Deck' },
+    ];
+    let carouselThemeIdx = 0;
+    let activeSlideIdx = 0;
+    let carouselDeckTitle = 'Employer Brand Playbook';
+    let carouselSlides = [
+      { kicker: 'CULTURE IN ACTION', headline: 'Why Great Teams Stay, Grow & Lead Together', body: 'Swipe through 4 principles that turn everyday operations into a workplace people recommend with pride.', stat: 'SWIPE →' },
+      { kicker: 'PILLAR 01', headline: 'Ownership Over Micromanagement', body: 'When site and functional leaders have clarity on outcomes, trust replaces friction and decisions happen faster.', stat: 'HIGH-TRUST CULTURE' },
+      { kicker: 'PILLAR 02', headline: 'Safety & Care Come First', body: 'Operational excellence starts with looking out for every colleague on the ground, every shift, without compromise.', stat: 'ZERO COMPROMISE' },
+      { kicker: 'PILLAR 03', headline: 'Visible Paths to Growth', body: 'Structured mentorship, cross-site exposure, and continuous learning help frontline talent step into leadership.', stat: 'INTERNAL MOBILITY' },
+      { kicker: 'JOIN THE JOURNEY', headline: 'Build Your Next Chapter With Us', body: 'Follow our page for people stories, leadership insights, and upcoming career opportunities across our teams.', stat: 'FOLLOW & CONNECT' },
+    ];
+
+    const MILESTONE_STYLES = ['Executive Dark Spotlight', 'Editorial Crisp Frame', 'Bold Accent Split', 'Minimal Horizon Card'];
+    let milestoneStyleIdx = 0;
+
+    const EVENT_STYLES = ['Full-Bleed Editorial Overlay', 'Gallery Frame Card', 'Bold Bottom Banner'];
+    let eventStyleIdx = 0;
+
+    let calendarRows = [];
+
+    // =========================================================================
+    // UTILITIES: COLOR MATH, EFS SVG, TOASTS, CANVAS PRIMITIVES
+    // =========================================================================
+    function getEfsLogoDataUrl(darkBg) {
+      const textFill = darkBg ? '#FFFFFF' : '#0A2241';
+      const navyFacet = darkBg ? '#1E3A63' : '#0A2241';
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 324 116">
+        <g fill="${textFill}">
+          <path d="M4 4h64v19H27v13h36v14H4V4zm0 52h59v14H27v13h41v19H4V56z"/>
+          <path d="M83 4h64v19h-41v13h36v14H83V4zm0 52h59v14h-36v32H83V56z"/>
+          <path d="M189 2c20 0 34 10 36 27h-24c-1-7-6-10-13-10-8 0-13 4-13 9 0 6 5 9 18 12 22 5 34 13 34 31 0 20-16 33-39 33-24 0-39-11-41-30h24c2 9 8 13 17 13 9 0 14-4 14-10 0-6-4-9-18-13-22-5-34-13-34-31 0-19 16-31 39-31z"/>
+          <text x="4" y="112" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="14.5" letter-spacing="2.3">FACILITIES SERVICES</text>
+        </g>
+        <polygon points="240,6 266,50 240,94" fill="${navyFacet}"/>
+        <polygon points="245,5 320,48 270,48" fill="#C1D500"/>
+        <polygon points="270,52 320,52 245,96" fill="#9EA0A4"/>
+      </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function hexToRgb(hex) {
+      const h = (hex || '#0F172A').replace('#', '');
+      const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h.padEnd(6, '0');
+      const n = parseInt(full, 16);
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+    function rgba(hex, a) { const { r, g, b } = hexToRgb(hex); return `rgba(${r},${g},${b},${a})`; }
+    function luminance(hex) {
+      const { r, g, b } = hexToRgb(hex);
+      const [rs, gs, bs] = [r, g, b].map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); });
+      return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
+    }
+    function contrastText(bgHex) { return luminance(bgHex) > 0.42 ? '#0A1628' : '#FFFFFF'; }
+    function shadeHex(hex, pct) {
+      const { r, g, b } = hexToRgb(hex);
+      const t = pct < 0 ? 0 : 255, p = Math.abs(pct) / 100;
+      return '#' + [Math.round((t - r) * p + r), Math.round((t - g) * p + g), Math.round((t - b) * p + b)].map(v => v.toString(16).padStart(2, '0')).join('');
+    }
+    function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
+    function showToast(msg, type = 'info') {
+      const root = document.getElementById('toastRoot');
+      const el = document.createElement('div');
+      const cls = { info: 'bg-slate-900 text-white border-slate-700', success: 'bg-emerald-700 text-white border-emerald-500', warn: 'bg-amber-600 text-white border-amber-400', error: 'bg-rose-700 text-white border-rose-500' };
+      el.className = `toast-enter px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-lg ${cls[type] || cls.info}`;
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 250); }, 3600);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      const rad = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rad, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rad);
+      ctx.arcTo(x + w, y + h, x, y + h, rad);
+      ctx.arcTo(x, y + h, x, y, rad);
+      ctx.arcTo(x, y, x + w, y, rad);
+      ctx.closePath();
+    }
+
+    function wrapText(ctx, text, maxW, maxLines = 4) {
+      const words = String(text || '').split(/\s+/);
+      const lines = [];
+      let cur = '';
+      for (const w of words) {
+        const test = cur ? cur + ' ' + w : w;
+        if (ctx.measureText(test).width > maxW && cur) {
+          lines.push(cur);
+          cur = w;
+          if (lines.length === maxLines - 1) break;
+        } else { cur = test; }
+      }
+      if (cur && lines.length < maxLines) lines.push(cur);
+      return lines;
+    }
+
+    function drawLogo(ctx, x, y, maxW, maxH, isDarkBg) {
+      if (loadedLogoImg && loadedLogoImg.complete && loadedLogoImg.naturalWidth > 0) {
+        const ratio = Math.min(maxW / loadedLogoImg.naturalWidth, maxH / loadedLogoImg.naturalHeight);
+        const dw = loadedLogoImg.naturalWidth * ratio, dh = loadedLogoImg.naturalHeight * ratio;
+        if (isDarkBg && brand.logoWhitePill && !brand.useEfsVector) {
+          ctx.save();
+          roundRect(ctx, x - 12, y - 8, dw + 24, dh + 16, 12);
+          ctx.fillStyle = '#FFFFFF'; ctx.fill();
+          ctx.drawImage(loadedLogoImg, x, y, dw, dh);
+          ctx.restore();
+          return;
+        }
+        ctx.drawImage(loadedLogoImg, x, y, dw, dh);
+        return;
+      }
+      const name = brand.companyName || 'Your Company';
+      const initials = name.split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'BP';
+      const box = Math.min(maxH, 56);
+      ctx.save();
+      roundRect(ctx, x, y, box, box, 12);
+      ctx.fillStyle = isDarkBg ? brand.accent : brand.primary; ctx.fill();
+      ctx.fillStyle = isDarkBg ? contrastText(brand.accent) : contrastText(brand.primary);
+      ctx.font = `800 ${Math.round(box * 0.44)}px "Plus Jakarta Sans", Inter, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(initials, x + box / 2, y + box / 2 + 1);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isDarkBg ? '#FFFFFF' : brand.primary;
+      ctx.font = '800 24px "Plus Jakarta Sans", Inter, sans-serif';
+      ctx.fillText(name.slice(0, 26), x + box + 14, y + box * 0.52);
+      ctx.restore();
+    }
+
+    function drawCoverImage(ctx, img, x, y, w, h) {
+      const ir = img.naturalWidth / img.naturalHeight;
+      const tr = w / h;
+      let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+      if (ir > tr) { sw = img.naturalHeight * tr; sx = (img.naturalWidth - sw) / 2; }
+      else { sh = img.naturalWidth / tr; sy = (img.naturalHeight - sh) / 2; }
+      ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+    }
+
+    // =========================================================================
+    // SHARED AI & PUBLISH CALLERS
+    // =========================================================================
+    async function callEbAi(payload) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (brand.userGeminiKey) headers['X-User-Gemini-Key'] = brand.userGeminiKey;
+      const res = await fetch('/eb-ai', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(Object.assign({ companyName: brand.companyName, tagline: brand.tagline }, payload)),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `AI request failed (${res.status})`);
+      }
+      const prov = res.headers.get('X-AI-Provider') || data.provider || 'Cloud AI';
+      loadAuthState();
+      return { result: data.result, provider: prov };
+    }
+
+    async function publishImagePost(caption, canvasEl, visibility, feedbackEl) {
+      if (!authUser.authenticated) {
+        if (authUser.oauth_configured) { window.location.href = '/auth/linkedin?next=/brand'; return; }
+        showToast('Sign in with LinkedIn first.', 'warn'); return;
+      }
+      if (!caption.trim()) { showToast('Add a caption first.', 'warn'); return; }
+      feedbackEl.classList.add('hidden');
+      try {
+        const res = await fetch('/publish-linkedin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            caption,
+            posterBase64: canvasEl ? canvasEl.toDataURL('image/png') : '',
+            visibility,
+            companyName: brand.companyName,
+            companyOrgId: brand.orgId,
+          }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          feedbackEl.className = 'rounded-xl px-3.5 py-2.5 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200';
+          feedbackEl.textContent = body.detail || `Publish failed (${res.status})`;
+          feedbackEl.classList.remove('hidden');
+        } else {
+          feedbackEl.className = 'rounded-xl px-3.5 py-2.5 text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+          feedbackEl.innerHTML = body.post_url
+            ? `Published live as <strong>${escapeHtml(body.posted_as)}</strong>! <a href="${escapeHtml(body.post_url)}" target="_blank" class="underline font-bold ml-1">View on LinkedIn ↗</a>`
+            : `Published as <strong>${escapeHtml(body.posted_as)}</strong>!`;
+          feedbackEl.classList.remove('hidden');
+          showToast('Published to LinkedIn!', 'success');
+        }
+      } catch {
+        showToast('Network error publishing to LinkedIn.', 'error');
+      }
+    }
+
+    async function sendToTeams(title, subtitle, message) {
+      const url = (brand.teamsWebhook || '').trim();
+      if (!url) {
+        showToast('Add your Microsoft Teams Webhook URL in "Brand Kit & Teams" tab first.', 'warn');
+        switchTab('brandkit');
+        return;
+      }
+      try {
+        const res = await fetch('/publish-teams', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ webhookUrl: url, title, subtitle, message }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(body.detail || 'Teams webhook failed.', 'error'); return; }
+        showToast('Sent Adaptive Card to Microsoft Teams channel!', 'success');
+      } catch {
+        showToast('Could not reach Teams webhook relay.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // MODULE 1: PDF CAROUSEL RENDERER & EXPORT
+    // =========================================================================
+    function renderCarouselSlide(canvasEl, slideIdx, themeId) {
+      const ctx = canvasEl.getContext('2d');
+      const W = 1080, H = 1350, pad = 76;
+      canvasEl.width = W; canvasEl.height = H;
+
+      const s = carouselSlides[slideIdx] || carouselSlides[0];
+      const total = carouselSlides.length;
+      const isCover = slideIdx === 0;
+      const isLast = slideIdx === total - 1;
+      const P = brand.primary, A = brand.accent, N = brand.neutral;
+      const P_DARK = shadeHex(P, -28), A_TEXT = contrastText(A), P_TEXT = contrastText(P);
+
+      const darkTheme = themeId === 'dark' || (themeId === 'accent' && isCover);
+
+      if (themeId === 'dark') {
+        const g = ctx.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, P); g.addColorStop(1, P_DARK);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = A; ctx.fillRect(0, 0, W, 14);
+      } else if (themeId === 'editorial') {
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = P; ctx.fillRect(0, 0, W * 0.7, 16);
+        ctx.fillStyle = A; ctx.fillRect(W * 0.7, 0, W * 0.3, 16);
+      } else if (themeId === 'accent') {
+        if (isCover) {
+          ctx.fillStyle = A; ctx.fillRect(0, 0, W, H);
+        } else {
+          ctx.fillStyle = '#F8FAFC'; ctx.fillRect(0, 0, W, H);
+          ctx.fillStyle = P; ctx.fillRect(0, 0, W, 210);
+          ctx.fillStyle = A; ctx.fillRect(0, 210, W, 10);
+        }
+      } else {
+        // Swiss Grid
+        ctx.fillStyle = '#F5F7FB'; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = rgba(P, 0.06); ctx.lineWidth = 1.5;
+        for (let x = 0; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        for (let y = 0; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+        roundRect(ctx, 48, 48, W - 96, H - 96, 28);
+        ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.strokeStyle = P; ctx.lineWidth = 3; ctx.stroke();
+      }
+
+      // Decorative subtle rings
+      ctx.save();
+      ctx.strokeStyle = rgba(darkTheme ? A : P, 0.1);
+      ctx.lineWidth = 2.5;
+      for (let r = 110; r <= 340; r += 75) {
+        ctx.beginPath(); ctx.arc(W - 40, H - 60, r, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+
+      const headerDark = themeId === 'dark' || (themeId === 'accent' && !isCover);
+      const coverOnAccent = themeId === 'accent' && isCover;
+      const fgMain = coverOnAccent ? A_TEXT : (themeId === 'dark' ? '#FFFFFF' : P);
+      const fgBody = coverOnAccent ? rgba(A_TEXT, 0.85) : (themeId === 'dark' ? 'rgba(255,255,255,0.88)' : '#334155');
+
+      // Header row: Logo + Slide Counter
+      drawLogo(ctx, pad, 76, 250, 68, coverOnAccent ? luminance(A) <= 0.42 : headerDark);
+
+      ctx.save();
+      const counterText = `${String(slideIdx + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+      ctx.font = '800 20px "Plus Jakarta Sans", Inter, sans-serif';
+      const cw = ctx.measureText(counterText).width + 38;
+      roundRect(ctx, W - pad - cw, 86, cw, 44, 22);
+      ctx.fillStyle = coverOnAccent ? P : (headerDark ? 'rgba(255,255,255,0.14)' : rgba(P, 0.08));
+      ctx.fill();
+      ctx.fillStyle = coverOnAccent ? P_TEXT : (headerDark ? '#FFFFFF' : P);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(counterText, W - pad - cw / 2, 109);
+      ctx.restore();
+
+      // Big Ghost Number watermark on middle slides
+      if (!isCover && !isLast) {
+        ctx.save();
+        ctx.fillStyle = rgba(themeId === 'dark' ? A : P, 0.07);
+        ctx.font = '900 240px "Plus Jakarta Sans", Inter, sans-serif';
+        ctx.fillText(String(slideIdx).padStart(2, '0'), pad - 8, 430);
+        ctx.restore();
+      }
+
+      // Kicker pill
+      let y = isCover ? 340 : 320;
+      if (s.kicker) {
+        ctx.save();
+        ctx.font = '800 18px Inter, sans-serif';
+        const kw = ctx.measureText(s.kicker.toUpperCase()).width + 36;
+        roundRect(ctx, pad, y, kw, 40, 20);
+        ctx.fillStyle = coverOnAccent ? P : A; ctx.fill();
+        ctx.fillStyle = coverOnAccent ? P_TEXT : A_TEXT;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(s.kicker.toUpperCase(), pad + kw / 2, y + 21);
+        ctx.restore();
+        y += 100;
+      }
+
+      // Headline
+      ctx.fillStyle = fgMain;
+      ctx.font = `900 ${isCover ? 68 : 58}px "Plus Jakarta Sans", Inter, sans-serif`;
+      const hLines = wrapText(ctx, s.headline, W - pad * 2, 4);
+      hLines.forEach(ln => { ctx.fillText(ln, pad, y); y += isCover ? 82 : 72; });
+
+      // Accent rule
+      ctx.fillStyle = coverOnAccent ? P : A;
+      ctx.fillRect(pad, y - 34, 120, 8);
+      y += 38;
+
+      // Body copy
+      ctx.fillStyle = fgBody;
+      ctx.font = '500 32px Inter, sans-serif';
+      const bLines = wrapText(ctx, s.body, W - pad * 2, 6);
+      bLines.forEach(ln => { ctx.fillText(ln, pad, y); y += 48; });
+
+      // Stat / Takeaway highlight card
+      if (s.stat) {
+        y += 36;
+        ctx.save();
+        ctx.font = '800 24px "Plus Jakarta Sans", Inter, sans-serif';
+        const sw = Math.min(W - pad * 2, ctx.measureText(s.stat).width + 64);
+        roundRect(ctx, pad, y, sw, 68, 18);
+        ctx.fillStyle = coverOnAccent ? P : (themeId === 'dark' ? 'rgba(255,255,255,0.1)' : rgba(P, 0.07));
+        ctx.fill();
+        ctx.strokeStyle = coverOnAccent ? P : A; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = coverOnAccent ? '#FFFFFF' : (themeId === 'dark' ? A : P);
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s.stat, pad + 32, y + 35);
+        ctx.restore();
+      }
+
+      // Footer bar + slide progress dots
+      const fy = H - 108;
+      ctx.fillStyle = rgba(fgMain, 0.14);
+      ctx.fillRect(pad, fy - 24, W - pad * 2, 2);
+
+      ctx.fillStyle = rgba(fgMain, 0.65);
+      ctx.font = '700 20px Inter, sans-serif';
+      ctx.fillText(brand.companyName || 'BrandPulse Studio', pad, fy + 18);
+
+      // Progress dots on right
+      const dotGap = 24;
+      const startX = W - pad - (total - 1) * dotGap;
+      for (let i = 0; i < total; i++) {
+        ctx.beginPath();
+        ctx.arc(startX + i * dotGap, fy + 12, i === slideIdx ? 7 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = i === slideIdx ? (coverOnAccent ? P : A) : rgba(fgMain, 0.25);
+        ctx.fill();
+      }
+    }
+
+    function syncCarouselUI() {
+      const theme = CAROUSEL_THEMES[carouselThemeIdx];
+      document.getElementById('cThemeMeta').textContent = `${theme.name} • Slide ${activeSlideIdx + 1} of ${carouselSlides.length}`;
+      document.getElementById('cSlideIndexLabel').textContent = `${activeSlideIdx + 1} / ${carouselSlides.length}`;
+
+      const s = carouselSlides[activeSlideIdx] || {};
+      document.getElementById('csKicker').value = s.kicker || '';
+      document.getElementById('csStat').value = s.stat || '';
+      document.getElementById('csHeadline').value = s.headline || '';
+      document.getElementById('csBody').value = s.body || '';
+
+      const pills = document.getElementById('cSlidePills');
+      pills.innerHTML = carouselSlides.map((sl, i) => `
+        <button data-sidx="${i}" class="c-pill px-3 py-1 rounded-lg text-[11px] font-bold border transition ${
+          i === activeSlideIdx ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+        }">Slide ${i + 1}</button>
+      `).join('');
+      pills.querySelectorAll('.c-pill').forEach(b => b.addEventListener('click', () => { activeSlideIdx = Number(b.dataset.sidx); syncCarouselUI(); }));
+
+      renderCarouselSlide(document.getElementById('carouselCanvas'), activeSlideIdx, theme.id);
+    }
+
+    function buildCarouselPdf() {
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: [1080, 1350], compress: true });
+      const off = document.createElement('canvas');
+      const themeId = CAROUSEL_THEMES[carouselThemeIdx].id;
+      for (let i = 0; i < carouselSlides.length; i++) {
+        renderCarouselSlide(off, i, themeId);
+        const imgData = off.toDataURL('image/jpeg', 0.92);
+        if (i > 0) pdf.addPage([1080, 1350], 'portrait');
+        pdf.addImage(imgData, 'JPEG', 0, 0, 1080, 1350);
+      }
+      return pdf;
+    }
+
+    // =========================================================================
+    // MODULE 2: PEOPLE & MILESTONE CARD RENDERER
+    // =========================================================================
+    function renderMilestoneCard() {
+      const canvas = document.getElementById('milestoneCanvas');
+      const ctx = canvas.getContext('2d');
+      const W = 1080, H = 1350, pad = 72;
+      canvas.width = W; canvas.height = H;
+
+      const style = milestoneStyleIdx % 4;
+      document.getElementById('mStyleMeta').textContent = MILESTONE_STYLES[style];
+
+      const occasion = document.getElementById('mOccasion').value;
+      const badge = document.getElementById('mBadge').value.trim() || occasion.toUpperCase();
+      const name = document.getElementById('mName').value.trim() || 'Ananya Sharma';
+      const role = document.getElementById('mRole').value.trim() || 'Operations Leader';
+      const dept = document.getElementById('mDept').value.trim() || 'People & Excellence';
+      const headline = document.getElementById('mHeadline').value.trim() || 'Celebrating People Who Lead With Impact';
+      const quote = document.getElementById('mQuote').value.trim() || 'Setting the benchmark for care, ownership, and operational excellence every single day.';
+
+      const P = brand.primary, A = brand.accent, N = brand.neutral;
+      const P_DARK = shadeHex(P, -28), A_TEXT = contrastText(A), P_TEXT = contrastText(P);
+      const isDark = style === 0 || style === 2;
+
+      if (style === 0) {
+        const g = ctx.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, P); g.addColorStop(1, P_DARK);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = A; ctx.fillRect(0, 0, W, 14);
+      } else if (style === 1) {
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = P; ctx.fillRect(0, 0, W, 16);
+      } else if (style === 2) {
+        ctx.fillStyle = P; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = A; ctx.fillRect(0, 0, W, 430);
+      } else {
+        const g = ctx.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, '#FFFFFF'); g.addColorStop(1, shadeHex(P, 88));
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+
+      drawLogo(ctx, pad, 64, 240, 68, style === 0 || (style === 2 && luminance(A) <= 0.42));
+
+      // Badge pill top right
+      ctx.save();
+      ctx.font = '800 18px "Plus Jakarta Sans", Inter, sans-serif';
+      const bw = ctx.measureText(badge.toUpperCase()).width + 42;
+      roundRect(ctx, W - pad - bw, 74, bw, 44, 22);
+      ctx.fillStyle = style === 2 ? P : (isDark ? A : P); ctx.fill();
+      ctx.fillStyle = style === 2 ? P_TEXT : (isDark ? A_TEXT : P_TEXT);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(badge.toUpperCase(), W - pad - bw / 2, 97);
+      ctx.restore();
+
+      // Portrait Circle Centerpiece
+      const cx = W / 2, cy = 415, rad = 185;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, rad + 12, 0, Math.PI * 2);
+      ctx.fillStyle = style === 2 ? '#FFFFFF' : A; ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.closePath(); ctx.clip();
+
+      if (milestonePhotoImg && milestonePhotoImg.complete && milestonePhotoImg.naturalWidth > 0) {
+        drawCoverImage(ctx, milestonePhotoImg, cx - rad, cy - rad, rad * 2, rad * 2);
+      } else {
+        ctx.fillStyle = isDark ? shadeHex(P, 18) : P;
+        ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+        const init = name.split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'TM';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 116px "Plus Jakarta Sans", Inter, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(init, cx, cy + 6);
+      }
+      ctx.restore();
+
+      // Name, Role, Dept
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isDark ? '#FFFFFF' : P;
+      ctx.font = '900 54px "Plus Jakarta Sans", Inter, sans-serif';
+      ctx.fillText(wrapText(ctx, name, W - pad * 2, 1)[0] || '', cx, 686);
+
+      ctx.fillStyle = isDark ? A : N;
+      ctx.font = '700 28px Inter, sans-serif';
+      ctx.fillText(wrapText(ctx, role, W - pad * 2, 1)[0] || '', cx, 738);
+
+      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.72)' : '#64748B';
+      ctx.font = '600 22px Inter, sans-serif';
+      ctx.fillText(wrapText(ctx, dept, W - pad * 2, 1)[0] || '', cx, 778);
+
+      // Quote / Spotlight Card
+      const cardY = 835, cardH = 345;
+      roundRect(ctx, pad, cardY, W - pad * 2, cardH, 26);
+      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.08)' : '#FFFFFF';
+      ctx.fill();
+      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.18)' : rgba(P, 0.14);
+      ctx.lineWidth = 2; ctx.stroke();
+
+      ctx.fillStyle = isDark ? A : P;
+      ctx.font = '800 28px "Plus Jakarta Sans", Inter, sans-serif';
+      let qy = cardY + 72;
+      wrapText(ctx, headline, W - pad * 2 - 90, 2).forEach(ln => { ctx.fillText(ln, cx, qy); qy += 38; });
+
+      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.9)' : '#334155';
+      ctx.font = '500 25px Inter, sans-serif';
+      qy += 24;
+      wrapText(ctx, `"${quote}"`, W - pad * 2 - 100, 4).forEach(ln => { ctx.fillText(ln, cx, qy); qy += 38; });
+
+      // Footer
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.65)' : N;
+      ctx.font = '700 20px Inter, sans-serif';
+      ctx.fillText(`${brand.companyName || 'BrandPulse'}  •  ${brand.tagline || 'People & Culture'}`, cx, H - 66);
+      ctx.textAlign = 'left';
+    }
+
+    // =========================================================================
+    // MODULE 3: PHOTO-TO-STORY POSTER RENDERER
+    // =========================================================================
+    function renderEventPoster() {
+      const canvas = document.getElementById('eventCanvas');
+      const ctx = canvas.getContext('2d');
+      const W = 1080, H = 1350, pad = 68;
+      canvas.width = W; canvas.height = H;
+
+      const style = eventStyleIdx % 3;
+      document.getElementById('eStyleMeta').textContent = EVENT_STYLES[style];
+
+      const badge = document.getElementById('eBadge').value.trim() || 'CULTURE IN ACTION';
+      const headline = document.getElementById('eHeadline').value.trim() || document.getElementById('eTitle').value.trim() || 'People, Energy & Purpose in Action';
+      const sub = document.getElementById('eSubheadline').value.trim() || document.getElementById('eLocation').value.trim() || 'Moments that define our workplace culture';
+      const P = brand.primary, A = brand.accent, A_TEXT = contrastText(A);
+
+      if (style === 0) {
+        // Full-bleed photo with dark gradient vignette
+        if (eventPhotoImg && eventPhotoImg.complete) {
+          drawCoverImage(ctx, eventPhotoImg, 0, 0, W, H);
+        } else {
+          const g = ctx.createLinearGradient(0, 0, W, H);
+          g.addColorStop(0, P); g.addColorStop(1, shadeHex(P, -35));
+          ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        }
+        const topG = ctx.createLinearGradient(0, 0, 0, 320);
+        topG.addColorStop(0, rgba(P, 0.78)); topG.addColorStop(1, rgba(P, 0));
+        ctx.fillStyle = topG; ctx.fillRect(0, 0, W, 320);
+
+        const botG = ctx.createLinearGradient(0, H * 0.48, 0, H);
+        botG.addColorStop(0, rgba(P, 0)); botG.addColorStop(0.55, rgba(P, 0.85)); botG.addColorStop(1, rgba(shadeHex(P, -30), 0.98));
+        ctx.fillStyle = botG; ctx.fillRect(0, H * 0.48, W, H * 0.52);
+
+        ctx.fillStyle = A; ctx.fillRect(0, 0, W, 12);
+        drawLogo(ctx, pad, 56, 230, 66, true);
+
+        // Badge + Headline at bottom
+        ctx.font = '800 18px Inter, sans-serif';
+        const bw = ctx.measureText(badge.toUpperCase()).width + 38;
+        roundRect(ctx, pad, H - 375, bw, 40, 20);
+        ctx.fillStyle = A; ctx.fill();
+        ctx.fillStyle = A_TEXT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(badge.toUpperCase(), pad + bw / 2, H - 354);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 56px "Plus Jakarta Sans", Inter, sans-serif';
+        let y = H - 270;
+        wrapText(ctx, headline, W - pad * 2, 2).forEach(ln => { ctx.fillText(ln, pad, y); y += 66; });
+
+        ctx.fillStyle = 'rgba(255,255,255,0.86)';
+        ctx.font = '500 26px Inter, sans-serif';
+        wrapText(ctx, sub, W - pad * 2, 2).forEach(ln => { ctx.fillText(ln, pad, y + 8); y += 36; });
+      } else if (style === 1) {
+        // Gallery Frame Card
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = P; ctx.fillRect(0, 0, W, 16);
+        drawLogo(ctx, pad, 58, 240, 68, false);
+
+        // Framed rounded photo
+        ctx.save();
+        roundRect(ctx, pad, 165, W - pad * 2, 680, 28);
+        ctx.clip();
+        if (eventPhotoImg && eventPhotoImg.complete) {
+          drawCoverImage(ctx, eventPhotoImg, pad, 165, W - pad * 2, 680);
+        } else {
+          ctx.fillStyle = P; ctx.fillRect(pad, 165, W - pad * 2, 680);
+          ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.font = '700 28px Inter, sans-serif';
+          ctx.textAlign = 'center'; ctx.fillText('Upload an Event Photo to Frame Here', W / 2, 505); ctx.textAlign = 'left';
+        }
+        ctx.restore();
+
+        ctx.fillStyle = A; ctx.fillRect(pad, 882, 100, 8);
+        ctx.fillStyle = P; ctx.font = '900 50px "Plus Jakarta Sans", Inter, sans-serif';
+        let y = 960;
+        wrapText(ctx, headline, W - pad * 2, 2).forEach(ln => { ctx.fillText(ln, pad, y); y += 62; });
+
+        ctx.fillStyle = '#475569'; ctx.font = '500 26px Inter, sans-serif';
+        wrapText(ctx, sub, W - pad * 2, 2).forEach(ln => { ctx.fillText(ln, pad, y + 12); y += 36; });
+
+        ctx.fillStyle = P; ctx.fillRect(0, H - 94, W, 94);
+        ctx.fillStyle = A; ctx.font = '800 18px Inter, sans-serif';
+        ctx.fillText(badge.toUpperCase(), pad, H - 42);
+        ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'right';
+        ctx.fillText(brand.companyName || '', W - pad, H - 42);
+        ctx.textAlign = 'left';
+      } else {
+        // Bold Bottom Banner
+        if (eventPhotoImg && eventPhotoImg.complete) {
+          drawCoverImage(ctx, eventPhotoImg, 0, 0, W, 860);
+        } else {
+          ctx.fillStyle = shadeHex(P, 20); ctx.fillRect(0, 0, W, 860);
+        }
+        ctx.fillStyle = P; ctx.fillRect(0, 850, W, H - 850);
+        ctx.fillStyle = A; ctx.fillRect(0, 850, W, 12);
+
+        drawLogo(ctx, pad, 50, 230, 64, true);
+
+        ctx.fillStyle = A; ctx.font = '800 18px Inter, sans-serif';
+        ctx.fillText(badge.toUpperCase(), pad, 922);
+
+        ctx.fillStyle = '#FFFFFF'; ctx.font = '900 52px "Plus Jakarta Sans", Inter, sans-serif';
+        let y = 995;
+        wrapText(ctx, headline, W - pad * 2, 2).forEach(ln => { ctx.fillText(ln, pad, y); y += 64; });
+
+        ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.font = '500 25px Inter, sans-serif';
+        wrapText(ctx, sub, W - pad * 2, 2).forEach(ln => { ctx.fillText(ln, pad, y + 12); y += 36; });
+      }
+    }
+
+    // =========================================================================
+    // TAB & BRAND KIT SYNC
+    // =========================================================================
+    function switchTab(tabId) {
+      document.querySelectorAll('.eb-panel').forEach(p => p.classList.add('hidden'));
+      const target = document.getElementById('tab-' + tabId);
+      if (target) target.classList.remove('hidden');
+      document.querySelectorAll('.nav-tab-btn').forEach(b => {
+        const active = b.dataset.tab === tabId;
+        if (b.dataset.tab === 'brandkit') {
+          b.className = `nav-tab-btn px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${active ? 'bg-white text-slate-900 border-white' : 'bg-white/10 hover:bg-white/15 border-white/15 text-slate-200'}`;
+        } else {
+          b.className = `nav-tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-300 hover:text-white hover:bg-white/10'}`;
+        }
+      });
+    }
+
+    function syncBrandUI() {
+      document.getElementById('bkCompanyName').value = brand.companyName || '';
+      document.getElementById('bkTagline').value = brand.tagline || '';
+      document.getElementById('bkOrgId').value = brand.orgId || '';
+      document.getElementById('bkTeamsWebhook').value = brand.teamsWebhook || '';
+      document.getElementById('bkPrimary').value = brand.primary || '#0F172A';
+      document.getElementById('bkAccent').value = brand.accent || '#38BDF8';
+      document.getElementById('bkNeutral').value = brand.neutral || '#64748B';
+      document.getElementById('bkUserGeminiKey').value = brand.userGeminiKey || '';
+
+      const mark = document.getElementById('headerBrandMark');
+      mark.style.background = brand.accent;
+      mark.style.color = contrastText(brand.accent);
+      const init = (brand.companyName || 'BP').split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2) || 'BP';
+      mark.textContent = init;
+      document.getElementById('headerSubtext').textContent = `${brand.companyName || 'BrandPulse'} • Automated AI Employer Branding`;
+    }
+
+    function refreshLogoImage() {
+      const src = brand.logoDataUrl || (brand.useEfsVector ? getEfsLogoDataUrl(false) : '');
+      const imgEl = document.getElementById('bkLogoPreview');
+      const empEl = document.getElementById('bkLogoEmpty');
+      if (!src) {
+        loadedLogoImg = null;
+        imgEl.classList.add('hidden'); empEl.classList.remove('hidden');
+        renderAllCanvases();
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        loadedLogoImg = img;
+        imgEl.src = src; imgEl.classList.remove('hidden'); empEl.classList.add('hidden');
+        renderAllCanvases();
+      };
+      img.src = src;
+    }
+
+    function renderAllCanvases() {
+      syncCarouselUI();
+      renderMilestoneCard();
+      renderEventPoster();
+    }
+
+    async function loadAuthState() {
+      try {
+        const res = await fetch('/auth/me');
+        if (res.ok) authUser = await res.json();
+      } catch {}
+
+      const linkHiring = document.getElementById('linkHiringStudio');
+      if (authUser.has_hiring_studio) {
+        linkHiring.classList.remove('hidden');
+        linkHiring.classList.add('inline-flex');
+      } else {
+        linkHiring.classList.add('hidden');
+      }
+
+      const btnIn = document.getElementById('btnSignInLinkedIn');
+      const chip = document.getElementById('userChip');
+      if (authUser.authenticated) {
+        btnIn.classList.add('hidden');
+        chip.classList.remove('hidden'); chip.classList.add('flex');
+        document.getElementById('userName').textContent = authUser.name || 'LinkedIn Member';
+        const av = document.getElementById('userAvatar');
+        if (authUser.picture) { av.src = authUser.picture; av.classList.remove('hidden'); }
+        else av.classList.add('hidden');
+      } else {
+        btnIn.classList.remove('hidden');
+        chip.classList.add('hidden'); chip.classList.remove('flex');
+      }
+
+      const qPill = document.getElementById('quotaPill');
+      if (authUser.ai_quota && qPill) {
+        const { used, limit, tier } = authUser.ai_quota;
+        qPill.innerHTML = tier === 'member'
+          ? `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>AI Quota: <strong>${used}/${limit}</strong> today</span>`
+          : `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Guest: <strong>${used}/${limit}</strong> today</span>`;
+      }
+    }
+
+    // =========================================================================
+    // WIRE ALL 6 MODULES
+    // =========================================================================
+    function init() {
+      document.querySelectorAll('.nav-tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+      document.getElementById('btnLogout').addEventListener('click', async () => {
+        await fetch('/auth/logout', { method: 'POST' });
+        showToast('Signed out of LinkedIn.', 'info');
+        await loadAuthState();
+      });
+
+      // --- MODULE 1: CAROUSEL ---
+      document.getElementById('btnSampleCarousel').addEventListener('click', () => {
+        document.getElementById('cTopic').value = '5 Habits That Turn Site Managers Into People Leaders in Integrated Facilities Management';
+        document.getElementById('cNotes').value = 'Highlight morning safety huddles, recognizing frontline stars, listening on the floor, mentoring supervisors, and building pride in service.';
+      });
+      document.getElementById('btnGenCarousel').addEventListener('click', async () => {
+        const topic = document.getElementById('cTopic').value.trim();
+        if (!topic) { showToast('Enter a carousel topic first.', 'warn'); return; }
+        const btn = document.getElementById('btnGenCarousel'), sp = document.getElementById('cSpinner'), txt = document.getElementById('cBtnText');
+        btn.disabled = true; sp.classList.remove('hidden'); txt.textContent = 'Generating Carousel Deck...';
+        try {
+          const { result, provider } = await callEbAi({
+            mode: 'carousel',
+            topic,
+            notes: document.getElementById('cNotes').value,
+            slideCount: Number(document.getElementById('cSlideCount').value),
+            tone: document.getElementById('cTone').value,
+          });
+          if (Array.isArray(result.slides) && result.slides.length) {
+            carouselSlides = result.slides;
+            carouselDeckTitle = result.deckTitle || topic.slice(0, 60);
+            activeSlideIdx = 0;
+            carouselThemeIdx = (carouselThemeIdx + 1) % CAROUSEL_THEMES.length;
+            document.getElementById('cCaption').value = result.caption || '';
+            document.getElementById('cProviderNote').textContent = `Powered by ${provider}`;
+            syncCarouselUI();
+            showToast(`Generated ${carouselSlides.length}-slide carousel via ${provider}!`, 'success');
+          }
+        } catch (err) {
+          showToast(err.message, 'warn');
+        }
+        btn.disabled = false; sp.classList.add('hidden'); txt.textContent = 'Generate Full Carousel & Caption with AI';
+      });
+
+      document.getElementById('btnSlidePrev').addEventListener('click', () => { activeSlideIdx = (activeSlideIdx - 1 + carouselSlides.length) % carouselSlides.length; syncCarouselUI(); });
+      document.getElementById('btnSlideNext').addEventListener('click', () => { activeSlideIdx = (activeSlideIdx + 1) % carouselSlides.length; syncCarouselUI(); });
+      document.getElementById('btnShuffleCarouselTheme').addEventListener('click', () => { carouselThemeIdx = (carouselThemeIdx + 1) % CAROUSEL_THEMES.length; syncCarouselUI(); });
+
+      ['csKicker', 'csStat', 'csHeadline', 'csBody'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => {
+          const s = carouselSlides[activeSlideIdx];
+          if (!s) return;
+          s.kicker = document.getElementById('csKicker').value;
+          s.stat = document.getElementById('csStat').value;
+          s.headline = document.getElementById('csHeadline').value;
+          s.body = document.getElementById('csBody').value;
+          renderCarouselSlide(document.getElementById('carouselCanvas'), activeSlideIdx, CAROUSEL_THEMES[carouselThemeIdx].id);
+        });
+      });
+
+      document.getElementById('btnDownloadCarouselPdf').addEventListener('click', () => {
+        const pdf = buildCarouselPdf();
+        const slug = (carouselDeckTitle || 'employer-brand-carousel').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40);
+        pdf.save(`${slug}.pdf`);
+        showToast('Multi-slide LinkedIn PDF Carousel downloaded!', 'success');
+      });
+      document.getElementById('btnCopyCarouselCaption').addEventListener('click', async () => {
+        await navigator.clipboard.writeText(document.getElementById('cCaption').value);
+        showToast('Carousel caption copied!', 'success');
+      });
+      document.getElementById('btnPublishCarousel').addEventListener('click', async () => {
+        if (!authUser.authenticated) {
+          if (authUser.oauth_configured) { window.location.href = '/auth/linkedin?next=/brand'; return; }
+          showToast('Sign in with LinkedIn first.', 'warn'); return;
+        }
+        const btn = document.getElementById('btnPublishCarousel'), sp = document.getElementById('cPubSpin'), fb = document.getElementById('cPublishFeedback');
+        btn.disabled = true; sp.classList.remove('hidden'); fb.classList.add('hidden');
+        try {
+          const pdf = buildCarouselPdf();
+          const pdfDataUri = pdf.output('datauristring');
+          const res = await fetch('/publish-linkedin-document', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              caption: document.getElementById('cCaption').value.trim(),
+              pdfBase64: pdfDataUri,
+              title: carouselDeckTitle,
+              visibility: document.getElementById('cVisibility').value,
+              companyName: brand.companyName,
+              companyOrgId: brand.orgId,
+            }),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            fb.className = 'rounded-xl px-3.5 py-2.5 text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200';
+            fb.textContent = body.detail || `LinkedIn rejected document upload (${res.status}). Download the PDF above and attach it manually on LinkedIn.`;
+            fb.classList.remove('hidden');
+          } else {
+            fb.className = 'rounded-xl px-3.5 py-2.5 text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+            fb.innerHTML = body.post_url
+              ? `PDF Carousel published live! <a href="${escapeHtml(body.post_url)}" target="_blank" class="underline font-bold ml-1">View on LinkedIn ↗</a>`
+              : 'PDF Carousel published to LinkedIn!';
+            fb.classList.remove('hidden');
+            showToast('PDF Carousel published to LinkedIn!', 'success');
+          }
+        } catch {
+          showToast('Error publishing PDF carousel.', 'error');
+        }
+        btn.disabled = false; sp.classList.add('hidden');
+      });
+
+      // --- MODULE 2: MILESTONES ---
+      document.getElementById('btnSampleMilestone').addEventListener('click', () => {
+        document.getElementById('mOccasion').value = 'Work Anniversary';
+        document.getElementById('mBadge').value = '5 YEARS STRONG';
+        document.getElementById('mName').value = 'Rajeshwari Nair';
+        document.getElementById('mRole').value = 'Senior Facility Operations Manager';
+        document.getElementById('mDept').value = 'Enterprise Operations • Bengaluru';
+        document.getElementById('mFacts').value = 'Completed 5 years; scaled client CSAT to 98%; mentored 18 site supervisors; spearheaded green energy savings across 6 campuses.';
+        renderMilestoneCard();
+      });
+      document.querySelectorAll('.m-sync').forEach(el => el.addEventListener('input', renderMilestoneCard));
+      document.getElementById('mPhotoInput').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            milestonePhotoImg = img;
+            document.getElementById('mPhotoStatus').textContent = f.name;
+            document.getElementById('btnClearMPhoto').classList.remove('hidden');
+            renderMilestoneCard();
+          };
+          img.src = r.result;
+        };
+        r.readAsDataURL(f);
+      });
+      document.getElementById('btnClearMPhoto').addEventListener('click', () => {
+        milestonePhotoImg = null;
+        document.getElementById('mPhotoStatus').textContent = 'Uses crisp initials avatar if empty';
+        document.getElementById('btnClearMPhoto').classList.add('hidden');
+        renderMilestoneCard();
+      });
+      document.getElementById('btnShuffleMilestone').addEventListener('click', () => { milestoneStyleIdx = (milestoneStyleIdx + 1) % MILESTONE_STYLES.length; renderMilestoneCard(); });
+      document.getElementById('btnDownloadMilestone').addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.download = `${(document.getElementById('mName').value || 'spotlight').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+        a.href = document.getElementById('milestoneCanvas').toDataURL('image/png');
+        a.click();
+      });
+      document.getElementById('btnGenMilestone').addEventListener('click', async () => {
+        const btn = document.getElementById('btnGenMilestone'), sp = document.getElementById('mSpinner');
+        btn.disabled = true; sp.classList.remove('hidden');
+        try {
+          const { result, provider } = await callEbAi({
+            mode: 'milestone',
+            occasion: document.getElementById('mOccasion').value,
+            personName: document.getElementById('mName').value,
+            personRole: document.getElementById('mRole').value,
+            department: document.getElementById('mDept').value,
+            yearsOrBadge: document.getElementById('mBadge').value,
+            facts: document.getElementById('mFacts').value,
+          });
+          if (result.badgeText) document.getElementById('mBadge').value = result.badgeText;
+          if (result.headline) document.getElementById('mHeadline').value = result.headline;
+          if (result.quote) document.getElementById('mQuote').value = result.quote;
+          if (result.caption) document.getElementById('mCaption').value = result.caption;
+          milestoneStyleIdx = (milestoneStyleIdx + 1) % MILESTONE_STYLES.length;
+          renderMilestoneCard();
+          showToast(`Spotlight generated via ${provider}!`, 'success');
+        } catch (err) { showToast(err.message, 'warn'); }
+        btn.disabled = false; sp.classList.add('hidden');
+      });
+      document.getElementById('btnCopyMilestoneCaption').addEventListener('click', async () => {
+        await navigator.clipboard.writeText(document.getElementById('mCaption').value);
+        showToast('Spotlight caption copied!', 'success');
+      });
+      document.getElementById('btnPublishMilestone').addEventListener('click', () => {
+        publishImagePost(document.getElementById('mCaption').value, document.getElementById('milestoneCanvas'), document.getElementById('mVisibility').value, document.getElementById('mPubFeedback'));
+      });
+      document.getElementById('btnTeamsMilestone').addEventListener('click', () => {
+        const name = document.getElementById('mName').value || 'Team Member';
+        const occ = document.getElementById('mOccasion').value;
+        sendToTeams(`${occ}: ${name}`, `${document.getElementById('mRole').value} • ${document.getElementById('mDept').value}`, document.getElementById('mCaption').value || document.getElementById('mQuote').value);
+      });
+
+      // --- MODULE 3: EVENT PHOTO-TO-STORY ---
+      document.querySelectorAll('.e-sync').forEach(el => el.addEventListener('input', renderEventPoster));
+      document.getElementById('ePhotoInput').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        document.getElementById('ePhotoLabel').textContent = f.name;
+        const r = new FileReader();
+        r.onload = () => {
+          eventPhotoBase64 = r.result;
+          eventPhotoMime = f.type || 'image/jpeg';
+          const img = new Image();
+          img.onload = () => { eventPhotoImg = img; renderEventPoster(); };
+          img.src = r.result;
+        };
+        r.readAsDataURL(f);
+      });
+      document.getElementById('btnShuffleEvent').addEventListener('click', () => { eventStyleIdx = (eventStyleIdx + 1) % EVENT_STYLES.length; renderEventPoster(); });
+      document.getElementById('btnDownloadEvent').addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.download = `culture-story-${Date.now()}.png`;
+        a.href = document.getElementById('eventCanvas').toDataURL('image/png');
+        a.click();
+      });
+      document.getElementById('btnGenEvent').addEventListener('click', async () => {
+        const btn = document.getElementById('btnGenEvent'), sp = document.getElementById('eSpinner');
+        btn.disabled = true; sp.classList.remove('hidden');
+        try {
+          const { result, provider } = await callEbAi({
+            mode: 'event_story',
+            eventTitle: document.getElementById('eTitle').value,
+            location: document.getElementById('eLocation').value,
+            context: document.getElementById('eContext').value,
+            imageBase64: eventPhotoBase64,
+            imageMimeType: eventPhotoMime,
+          });
+          if (result.badgeText) document.getElementById('eBadge').value = result.badgeText;
+          if (result.headline) document.getElementById('eHeadline').value = result.headline;
+          if (result.subheadline) document.getElementById('eSubheadline').value = result.subheadline;
+          if (result.caption) document.getElementById('eCaption').value = result.caption;
+          renderEventPoster();
+          showToast(`Culture story created via ${provider}!`, 'success');
+        } catch (err) { showToast(err.message, 'warn'); }
+        btn.disabled = false; sp.classList.add('hidden');
+      });
+      document.getElementById('btnCopyEventCaption').addEventListener('click', async () => {
+        await navigator.clipboard.writeText(document.getElementById('eCaption').value);
+        showToast('Culture story copied!', 'success');
+      });
+      document.getElementById('btnPublishEvent').addEventListener('click', () => {
+        publishImagePost(document.getElementById('eCaption').value, document.getElementById('eventCanvas'), document.getElementById('eVisibility').value, document.getElementById('ePubFeedback'));
+      });
+      document.getElementById('btnTeamsEvent').addEventListener('click', () => {
+        sendToTeams(document.getElementById('eHeadline').value || 'Culture Story', document.getElementById('eLocation').value, document.getElementById('eCaption').value);
+      });
+
+      // --- MODULE 4: 30-DAY CALENDAR ---
+      document.getElementById('btnGenCalendar').addEventListener('click', async () => {
+        const btn = document.getElementById('btnGenCalendar'), sp = document.getElementById('calSpinner');
+        btn.disabled = true; sp.classList.remove('hidden');
+        try {
+          const { result, provider } = await callEbAi({
+            mode: 'calendar',
+            month: document.getElementById('calMonth').value,
+            region: document.getElementById('calRegion').value,
+            pillars: document.getElementById('calPillars').value,
+          });
+          calendarRows = result.posts || [];
+          document.getElementById('calProviderNote').textContent = `Generated ${calendarRows.length} posts via ${provider}`;
+          document.getElementById('btnExportCalendarCsv').classList.remove('hidden');
+          renderCalendarTable();
+          showToast('30-Day Employer Branding Calendar ready!', 'success');
+        } catch (err) { showToast(err.message, 'warn'); }
+        btn.disabled = false; sp.classList.add('hidden');
+      });
+
+      function renderCalendarTable() {
+        const wrap = document.getElementById('calendarTableWrap');
+        wrap.innerHTML = `
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-900 text-white text-[11px] uppercase tracking-wider">
+                <tr>
+                  <th class="px-4 py-3">Slot</th>
+                  <th class="px-4 py-3">Pillar & Format</th>
+                  <th class="px-4 py-3">Topic & Scroll-Stopping Hook</th>
+                  <th class="px-4 py-3 text-right">1-Click Launch</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${calendarRows.map((r, i) => `
+                  <tr class="hover:bg-slate-50/80">
+                    <td class="px-4 py-3 font-bold text-slate-800 whitespace-nowrap">${escapeHtml(r.slot)}</td>
+                    <td class="px-4 py-3">
+                      <div class="font-semibold text-slate-800">${escapeHtml(r.pillar)}</div>
+                      <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">${escapeHtml(r.format)}</span>
+                    </td>
+                    <td class="px-4 py-3 max-w-md">
+                      <div class="font-bold text-slate-900">${escapeHtml(r.topic)}</div>
+                      <div class="text-slate-600 mt-0.5 italic">"${escapeHtml(r.hook)}"</div>
+                      <div class="text-[10px] text-slate-400 mt-1">${escapeHtml(r.hashtags)}</div>
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                      <button data-cal-carousel="${i}" class="btn-cal-c px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800">Carousel →</button>
+                      <button data-cal-adv="${i}" class="btn-cal-a px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold hover:bg-indigo-100">Advocacy →</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>`;
+
+        wrap.querySelectorAll('.btn-cal-c').forEach(b => b.addEventListener('click', () => {
+          const r = calendarRows[Number(b.dataset.calCarousel)];
+          document.getElementById('cTopic').value = r.topic;
+          document.getElementById('cNotes').value = `Pillar: ${r.pillar}\nHook: ${r.hook}\nCTA: ${r.cta}\nHashtags: ${r.hashtags}`;
+          switchTab('carousel');
+          showToast('Loaded into Carousel Builder — click Generate!', 'info');
+        }));
+        wrap.querySelectorAll('.btn-cal-a').forEach(b => b.addEventListener('click', () => {
+          const r = calendarRows[Number(b.dataset.calAdv)];
+          document.getElementById('advInput').value = `${r.topic}\n${r.hook}\nPillar: ${r.pillar}. ${r.cta}`;
+          switchTab('advocacy');
+          showToast('Loaded into Employee Advocacy Hub — click Generate!', 'info');
+        }));
+      }
+
+      document.getElementById('btnExportCalendarCsv').addEventListener('click', () => {
+        const hdr = ['Slot', 'Pillar', 'Format', 'Topic', 'Hook', 'CTA', 'Hashtags'];
+        const csv = [hdr.join(','), ...calendarRows.map(r => [r.slot, r.pillar, r.format, r.topic, r.hook, r.cta, r.hashtags].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','))].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `eb-calendar-${(document.getElementById('calMonth').value || '30days').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+        a.click();
+      });
+
+      // --- MODULE 5: EMPLOYEE ADVOCACY ---
+      document.getElementById('btnSampleAdvocacy').addEventListener('click', () => {
+        document.getElementById('advInput').value = 'Our India operations teams just crossed 1 million safe man-hours with zero lost-time injuries across our commercial sites, backed by daily safety huddles and our new Supervisor Leadership Academy.';
+      });
+      document.getElementById('btnGenAdvocacy').addEventListener('click', async () => {
+        const txt = document.getElementById('advInput').value.trim();
+        if (!txt) { showToast('Paste a company update first.', 'warn'); return; }
+        const btn = document.getElementById('btnGenAdvocacy'), sp = document.getElementById('advSpinner');
+        btn.disabled = true; sp.classList.remove('hidden');
+        try {
+          const { result, provider } = await callEbAi({ mode: 'advocacy', updateText: txt });
+          document.getElementById('advCxo').value = result.cxo || '';
+          document.getElementById('advManager').value = result.manager || '';
+          document.getElementById('advEmployee').value = result.employee || '';
+          showToast(`3 distinct advocacy voices crafted via ${provider}!`, 'success');
+        } catch (err) { showToast(err.message, 'warn'); }
+        btn.disabled = false; sp.classList.add('hidden');
+      });
+      document.getElementById('btnRewriteMyVoice').addEventListener('click', async () => {
+        const txt = document.getElementById('advInput').value.trim();
+        if (!txt) { showToast('Paste an update first.', 'warn'); return; }
+        const roles = ['authentic peer colleague', 'proud frontline leader', 'thoughtful industry professional'];
+        const picked = roles[Math.floor(Math.random() * roles.length)];
+        try {
+          const { result, provider } = await callEbAi({ mode: 'advocacy', updateText: txt, singleVoice: picked });
+          document.getElementById('advEmployee').value = result.caption || '';
+          showToast(`Fresh personalized rewrite ready via ${provider}!`, 'success');
+        } catch (err) { showToast(err.message, 'warn'); }
+      });
+      document.getElementById('btnCopyShareLink').addEventListener('click', async () => {
+        const txt = document.getElementById('advInput').value.trim();
+        if (!txt) { showToast('Enter a campaign update before copying a share link.', 'warn'); return; }
+        const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ c: brand.companyName, u: txt.slice(0, 900) }))));
+        const link = `${window.location.origin}${window.location.pathname}?advocacy=${encodeURIComponent(payload)}`;
+        await navigator.clipboard.writeText(link);
+        showToast('Shareable Advocacy Campaign Link copied — drop it in Teams or WhatsApp!', 'success');
+      });
+      document.querySelectorAll('.btn-adv-copy').forEach(b => b.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).value);
+        showToast('Advocacy post copied!', 'success');
+      }));
+      document.querySelectorAll('.btn-adv-pub').forEach(b => b.addEventListener('click', async () => {
+        const caption = document.getElementById(b.dataset.pub).value.trim();
+        if (!authUser.authenticated) {
+          if (authUser.oauth_configured) { window.location.href = '/auth/linkedin?next=/brand'; return; }
+          showToast('Sign in with LinkedIn first.', 'warn'); return;
+        }
+        if (!caption) { showToast('Generate a voice post first.', 'warn'); return; }
+        b.disabled = true; const orig = b.textContent; b.textContent = 'Publishing...';
+        try {
+          const res = await fetch('/publish-linkedin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ caption, visibility: 'PUBLIC', companyName: brand.companyName, companyOrgId: brand.orgId }),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) showToast(body.detail || 'Publish failed.', 'error');
+          else showToast('Advocacy post published live to your LinkedIn!', 'success');
+        } catch { showToast('Network error publishing.', 'error'); }
+        b.disabled = false; b.textContent = orig;
+      }));
+      document.getElementById('btnCloseAdvBanner').addEventListener('click', () => document.getElementById('advocacyBanner').classList.add('hidden'));
+
+      // --- MODULE 6: REVIEW COPILOT ---
+      document.getElementById('btnGenReview').addEventListener('click', async () => {
+        const rText = document.getElementById('rText').value.trim();
+        if (!rText) { showToast('Paste a review first.', 'warn'); return; }
+        const btn = document.getElementById('btnGenReview'), sp = document.getElementById('rSpinner');
+        btn.disabled = true; sp.classList.remove('hidden');
+        try {
+          const { result, provider } = await callEbAi({
+            mode: 'review_reply',
+            platform: document.getElementById('rPlatform').value,
+            rating: document.getElementById('rRating').value,
+            contactEmail: document.getElementById('rEmail').value,
+            reviewText: rText,
+          });
+          document.getElementById('rReplyOut').value = result.reply || '';
+          document.getElementById('rSentimentBadge').textContent = result.sentiment || 'Reviewed';
+          document.getElementById('rActionText').textContent = result.internalAction || '';
+          document.getElementById('rThemesBar').innerHTML = (result.themes || []).map(t => `<span class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700">${escapeHtml(t)}</span>`).join('');
+          document.getElementById('rInsightsBox').classList.remove('hidden');
+          showToast(`Official reply drafted via ${provider}!`, 'success');
+        } catch (err) { showToast(err.message, 'warn'); }
+        btn.disabled = false; sp.classList.add('hidden');
+      });
+      document.getElementById('btnCopyReviewReply').addEventListener('click', async () => {
+        await navigator.clipboard.writeText(document.getElementById('rReplyOut').value);
+        showToast('Official reply copied!', 'success');
+      });
+
+      // --- BRAND KIT & TEAMS ---
+      const bindBk = (id, key) => {
+        document.getElementById(id).addEventListener('input', e => {
+          brand[key] = e.target.value;
+          saveJSON('hirepost_brand_v2', brand);
+          syncBrandUI();
+          renderAllCanvases();
+        });
+      };
+      bindBk('bkCompanyName', 'companyName');
+      bindBk('bkTagline', 'tagline');
+      bindBk('bkOrgId', 'orgId');
+      bindBk('bkTeamsWebhook', 'teamsWebhook');
+      bindBk('bkPrimary', 'primary');
+      bindBk('bkAccent', 'accent');
+      bindBk('bkNeutral', 'neutral');
+      bindBk('bkUserGeminiKey', 'userGeminiKey');
+
+      document.getElementById('btnApplyEfsPreset').addEventListener('click', () => {
+        brand.companyName = 'EFS Facilities Services Group (EFS)';
+        brand.tagline = 'Integrated Facilities Management';
+        brand.orgId = '2629703';
+        brand.primary = '#0A2241';
+        brand.accent = '#C1D500';
+        brand.neutral = '#9EA0A4';
+        brand.useEfsVector = true;
+        brand.logoDataUrl = '';
+        saveJSON('hirepost_brand_v2', brand);
+        syncBrandUI(); refreshLogoImage();
+        showToast('EFS Official Brand Kit loaded across all studios!', 'success');
+      });
+      document.getElementById('bkLogoInput').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          brand.logoDataUrl = r.result; brand.useEfsVector = false;
+          saveJSON('hirepost_brand_v2', brand);
+          refreshLogoImage();
+          showToast('Company logo updated!', 'success');
+        };
+        r.readAsDataURL(f);
+      });
+      document.getElementById('btnBkResetLogo').addEventListener('click', () => {
+        brand.logoDataUrl = ''; brand.useEfsVector = false;
+        saveJSON('hirepost_brand_v2', brand);
+        refreshLogoImage();
+      });
+
+      // Handle shared ?advocacy= link & OAuth redirects
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('linkedin') === 'connected') {
+        showToast('Connected to LinkedIn! Ready to publish Carousels, Spotlights & Advocacy posts.', 'success');
+        window.history.replaceState({}, '', window.location.pathname);
+      } else if (params.get('auth_error')) {
+        showToast('LinkedIn sign-in error: ' + params.get('auth_error'), 'error');
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+
+      const advParam = params.get('advocacy');
+      if (advParam) {
+        try {
+          const decoded = JSON.parse(decodeURIComponent(escape(atob(advParam))));
+          if (decoded.u) {
+            document.getElementById('advInput').value = decoded.u;
+            document.getElementById('advocacyBannerText').textContent = `${decoded.c || 'Your team'} shared a campaign update — click "Rewrite in My Own Fresh Voice" to personalize and publish!`;
+            document.getElementById('advocacyBanner').classList.remove('hidden');
+            switchTab('advocacy');
+          }
+        } catch {}
+      } else {
+        switchTab('carousel');
+      }
+
+      syncBrandUI();
+      refreshLogoImage();
+      loadAuthState();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
