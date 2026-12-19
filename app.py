@@ -23,10 +23,20 @@ LINKEDIN_CLIENT_SECRET = os.getenv("LINKEDIN_CLIENT_SECRET", "").strip()
 APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip() or secrets.token_hex(32)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_API_KEYS = [k.strip() for k in GEMINI_API_KEY.split(",") if k.strip()]
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
 LINKEDIN_VERSION = os.getenv("LINKEDIN_VERSION", "202611").strip()
 AI_RATE_LIMIT_PER_HOUR = int(os.getenv("AI_RATE_LIMIT_PER_HOUR", "30"))
 
-GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"]
+# Auto-rotates across models whenever one hits its daily free-tier 429 quota
+GEMINI_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-4-hydrogen",
+]
 SESSION_COOKIE = "hirepost_li_session"
 STATE_COOKIE = "hirepost_li_state"
 
@@ -340,7 +350,9 @@ def health():
     return {
         "status": "ok",
         "oauth_configured": bool(LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET),
-        "ai_configured": bool(GEMINI_API_KEY),
+        "ai_configured": bool(GEMINI_API_KEYS or GROQ_API_KEY),
+        "gemini_keys": len(GEMINI_API_KEYS),
+        "groq_fallback": bool(GROQ_API_KEY),
     }
 
 
@@ -458,12 +470,12 @@ def auth_me(request: Request):
         return {
             "authenticated": False,
             "oauth_configured": oauth_ready,
-            "ai_configured": bool(GEMINI_API_KEY),
+            "ai_configured": bool(GEMINI_API_KEYS or GROQ_API_KEY),
         }
     return {
         "authenticated": True,
         "oauth_configured": oauth_ready,
-        "ai_configured": bool(GEMINI_API_KEY),
+        "ai_configured": bool(GEMINI_API_KEYS or GROQ_API_KEY),
         "name": sess.get("name", ""),
         "email": sess.get("email", ""),
         "picture": sess.get("picture", ""),
@@ -480,16 +492,85 @@ def auth_logout(response: Response):
 # ==============================================================================
 # ROUTE: AI JD EXTRACTION & CAPTION GENERATION PROXY
 # ==============================================================================
+def _postprocess_model_output(raw_text: str, want_json: bool, caption_style: str, company_name: str, recruiter_email: str, meta: dict) -> str:
+    if not raw_text:
+        return raw_text
+    try:
+        if want_json:
+            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE)
+            obj = json.loads(cleaned)
+            if isinstance(obj, dict):
+                jt = obj.get("jobTitle") or ""
+                dept = obj.get("department") or ""
+                if isinstance(obj.get("caption"), str) and obj["caption"].strip():
+                    obj["caption"] = format_caption(
+                        obj["caption"], caption_style, company_name, jt, dept, recruiter_email
+                    )
+                return json.dumps(obj, ensure_ascii=False)
+        else:
+            return format_caption(
+                raw_text,
+                caption_style,
+                company_name,
+                meta.get("jobTitle", ""),
+                meta.get("department", ""),
+                recruiter_email,
+            )
+    except Exception:
+        pass
+    return raw_text
+
+
+def _call_groq_fallback(sys_parts: list, contents: list, want_json: bool):
+    if not GROQ_API_KEY:
+        return None
+    system_text = "\n\n".join(p.get("text", "") for p in sys_parts if p.get("text"))
+    user_texts = []
+    has_binary = False
+    for msg in contents:
+        for part in msg.get("parts", []):
+            if part.get("text"):
+                user_texts.append(part["text"])
+            if part.get("inlineData"):
+                has_binary = True
+    if has_binary and not user_texts:
+        return None
+
+    groq_payload = {
+        "model": GROQ_MODEL,
+        "messages": [
+            {"role": "system", "content": system_text},
+            {"role": "user", "content": "\n\n".join(user_texts)},
+        ],
+        "temperature": 0.4,
+    }
+    if want_json:
+        groq_payload["response_format"] = {"type": "json_object"}
+
+    res = requests.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
+        json=groq_payload,
+        timeout=45,
+    )
+    if not res.ok:
+        return None
+    choices = res.json().get("choices") or []
+    if not choices:
+        return None
+    return (choices[0].get("message") or {}).get("content", "")
+
+
 @app.post("/ai-proxy")
 async def ai_proxy(request: Request):
     body = await request.json()
     user_key = (request.headers.get("x-user-gemini-key") or "").strip()
-    api_key = user_key or GEMINI_API_KEY
+    candidate_keys = [user_key] if user_key else list(GEMINI_API_KEYS)
 
-    if not api_key:
+    if not candidate_keys and not GROQ_API_KEY:
         raise HTTPException(
             status_code=503,
-            detail="No Gemini API key configured. Add GEMINI_API_KEY on server or enter your own key in Brand Studio.",
+            detail="No AI API key configured. Add GEMINI_API_KEY (or GROQ_API_KEY) on Render, or enter your own key in Brand Studio.",
         )
 
     if not user_key:
@@ -502,7 +583,7 @@ async def ai_proxy(request: Request):
         if len(_ai_hits[client_ip]) >= AI_RATE_LIMIT_PER_HOUR:
             raise HTTPException(
                 status_code=429,
-                detail="Hourly free AI limit reached for this IP. Try again shortly or add your own Gemini API key in Brand Studio.",
+                detail="Hourly free AI limit reached for this IP. Try again shortly or add your own free Gemini key in Brand Studio.",
             )
         _ai_hits[client_ip].append(now)
 
@@ -520,49 +601,68 @@ async def ai_proxy(request: Request):
     sys_parts.append({"text": style_rules})
     body["systemInstruction"] = {"parts": sys_parts}
 
-    last_err = ""
-    for model in GEMINI_MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        res = requests.post(
-            url,
-            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-            json=body,
-            timeout=60,
-        )
-        if res.ok:
-            data = res.json()
+    hit_quota = False
+    last_status = 502
+
+    # 1. Try all configured Gemini models & keys (rotates automatically on 429 / 404 / 503)
+    for key in candidate_keys:
+        for model in GEMINI_MODELS:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             try:
-                part = data["candidates"][0]["content"]["parts"][0]
-                raw_text = part.get("text", "")
-                if raw_text:
-                    if want_json:
-                        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE)
-                        obj = json.loads(cleaned)
-                        if isinstance(obj, dict):
-                            jt = obj.get("jobTitle") or ""
-                            dept = obj.get("department") or ""
-                            if isinstance(obj.get("caption"), str) and obj["caption"].strip():
-                                obj["caption"] = format_caption(
-                                    obj["caption"], caption_style, company_name, jt, dept, recruiter_email
-                                )
-                            part["text"] = json.dumps(obj, ensure_ascii=False)
-                    else:
-                        part["text"] = format_caption(
-                            raw_text,
-                            caption_style,
-                            company_name,
-                            meta.get("jobTitle", ""),
-                            meta.get("department", ""),
-                            recruiter_email,
+                res = requests.post(
+                    url,
+                    headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+                    json=body,
+                    timeout=60,
+                )
+            except requests.RequestException:
+                continue
+
+            if res.ok:
+                data = res.json()
+                try:
+                    part = data["candidates"][0]["content"]["parts"][0]
+                    raw_text = part.get("text", "")
+                    if raw_text:
+                        part["text"] = _postprocess_model_output(
+                            raw_text, want_json, caption_style, company_name, recruiter_email, meta
                         )
-            except Exception:
-                pass
-            return data
-        last_err = f"{res.status_code}: {res.text}"
-        if res.status_code != 404:
+                except Exception:
+                    pass
+                print(f"AI extraction succeeded via Gemini ({model})")
+                return data
+
+            last_status = res.status_code
+            if res.status_code == 429:
+                hit_quota = True
+                continue  # Try next model / next key instead of giving up!
+            if res.status_code in (404, 500, 502, 503):
+                continue
+            # Hard auth / bad request error on this key -> try next key if any
             break
 
-    raise HTTPException(status_code=502, detail=f"Gemini API error: {last_err}")
+    # 2. Automatic Free Groq Fallback (handles DOCX/TXT/pasted JDs at 1,000+ req/day)
+    if GROQ_API_KEY:
+        try:
+            groq_text = _call_groq_fallback(sys_parts, body.get("contents", []), want_json)
+            if groq_text:
+                formatted = _postprocess_model_output(
+                    groq_text, want_json, caption_style, company_name, recruiter_email, meta
+                )
+                print(f"AI extraction succeeded via Groq fallback ({GROQ_MODEL})")
+                return {"candidates": [{"content": {"parts": [{"text": formatted}]}}]}
+        except Exception:
+            pass
+
+    if hit_quota:
+        raise HTTPException(
+            status_code=429,
+            detail="Free daily Gemini quota exhausted on server. Add a free Groq fallback key on Render, or paste your own Gemini API key in Brand Studio.",
+        )
+    raise HTTPException(
+        status_code=502,
+        detail=f"AI service temporarily unavailable (HTTP {last_status}). Used local fallback parser.",
+    )
 
 
 # ==============================================================================
